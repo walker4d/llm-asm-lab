@@ -1,0 +1,20 @@
+[package]
+name = "llm-asm-linux-runner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Optional std Linux userland runner (scaffold; not implemented)"
+
+[[bin]]
+name = "llm-asm-linux-runner"
+path = "src/main.rs"
+
+[dependencies]
+# Host/std only. Do not depend on the no_std kernel crate.
+llm-asm-loader = { path = "../loader" }
+llm-asm-alloc = { path = "../alloc" }
+llm-asm-runner = { path = "../runner" }
+
+[lints]
+workspace = true

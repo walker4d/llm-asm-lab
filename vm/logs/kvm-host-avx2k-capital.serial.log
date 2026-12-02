@@ -1,0 +1,14 @@
+
+==============================================================================
+  asm-llm OS v2.0 | Bare-Metal Qwen3-0.6B in 100% Pure x86-64 Assembly
+==============================================================================
+  CPU   : Intel(R) Xeon(R) Processor (AVX2+FMA, 2407 MHz)
+  SMP   : 4/4 x86-64 cores online (APIC INIT-SIPI-SIPI, lock-free)
+  RAM   : 2047 MiB | Arena: 113 MiB | Boot: 103.47 ms
+  Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x00327000, 28L, ctx=512)
+==============================================================================
+Prompt: What is the capital of Jamaica?
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 397.28 ms (47.83 tok/s)
+[asm-llm-os] decode : 7 tok in 113.05 ms (53.07 tok/s, cores=4) ctx=28/512
+[asm-llm-os] boot   : ready 103.47 ms | boot->1st-tok 522.25 ms

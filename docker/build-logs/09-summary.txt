@@ -1,0 +1,23 @@
+Test run: 2026-12-01, America/Jamaica (UTC-5)
+Docker: docker.io 26.1.5 + docker-compose 2.26.1-4 on Debian 13; no systemd (pid 1 is tini).
+dockerd started with `sudo dockerd &` after an initial attempt with --containerd=/run/containerd/containerd.sock failed (containerd was not running).
+
+Results:
+  asm image build     PASS   llm-asm:asm   187MB   9412aabaff99
+  rust image build    PASS   llm-asm:rust  3.16GB  c715b36ffc00  (toolchain+scaffold; BUILD_RUST_STUB=0)
+  rust crate compile  FAIL   (expected; see errors below)
+  compose up TCG      PASS   answered "The capital of Jamaica is Kingston." (QEMU isa-debug-exit -> container exit 1)
+  compose up KVM      PASS   same answer, exit 0; ~27 tok/s prefill, ~22 tok/s decode (2 vCPU Nehalem)
+
+1 GiB guest + ctx=512: both boots reported "RAM : 1023 MiB | Arena: 113 MiB".
+
+Fixes applied (trivial packaging only, 2 compile retries):
+  rust/x86_64-unknown-none-sse2.json:
+    target-pointer-width "64" -> 64
+    frame-pointer "none" -> "may-omit"
+  Model for compose: hardlink of /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin into ./models/
+
+Remaining compile errors (no 3rd retry; crates not rewritten):
+  kernel after JSON fixes:  error: linker `cc` not found
+    (compiler_builtins build script; rust runtime image has binutils+make, not gcc)
+  linux-runner:             error: linker `cc` not found

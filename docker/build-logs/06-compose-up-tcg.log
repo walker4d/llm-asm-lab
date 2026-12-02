@@ -1,0 +1,119 @@
+===== compose config (tcg) 2026-12-01T19:05:54-05:00 =====
+name: llm-asm-docker
+services:
+  asm:
+    build:
+      context: /workspace/llm-asm-docker
+      dockerfile: Dockerfile
+      args:
+        BUILD_ISO: "0"
+        FETCH_MODEL: "0"
+        REPO_REF: 31ec3af03ce17c3179488357e24adcf0b3db738e
+      target: asm
+      secrets:
+        - source: hf_token
+    command:
+      - kernel
+    environment:
+      ACCEL: tcg
+      CPU: Nehalem
+      CTX: "512"
+      ENGINE: asm
+      MAX_TOKENS: "16"
+      MEM: 1G
+      PROMPT: What is the capital of Jamaica?
+      SHUTDOWN: "1"
+      SMP: "2"
+      THINK: "0"
+      TIMEOUT: "180"
+    image: llm-asm:asm
+    mem_limit: "2147483648"
+    networks:
+      default: null
+    stdin_open: true
+    tty: true
+    volumes:
+      - type: bind
+        source: /workspace/llm-asm-docker/models
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: true
+networks:
+  default:
+    name: llm-asm-docker_default
+secrets:
+  hf_token:
+    name: llm-asm-docker_hf_token
+    file: /workspace/llm-asm-docker/secrets/hf_token
+x-vm:
+  environment:
+    ACCEL: tcg
+    CPU: Nehalem
+    CTX: "512"
+    MAX_TOKENS: "16"
+    MEM: 1G
+    PROMPT: What is the capital of Jamaica?
+    SHUTDOWN: "1"
+    SMP: "2"
+    THINK: "0"
+    TIMEOUT: "180"
+  mem_limit: 2g
+  stdin_open: true
+  tty: true
+  volumes:
+    - ./models:/models:ro
+x-vm-env:
+  ACCEL: tcg
+  CPU: Nehalem
+  CTX: "512"
+  MAX_TOKENS: "16"
+  MEM: 1G
+  PROMPT: What is the capital of Jamaica?
+  SHUTDOWN: "1"
+  SMP: "2"
+  THINK: "0"
+  TIMEOUT: "180"
+===== compose up TCG 2026-12-01T19:05:54-05:00 =====
+ Network llm-asm-docker_default  Creating
+ Network llm-asm-docker_default  Created
+ Container llm-asm-docker-asm-1  Creating
+ Container llm-asm-docker-asm-1  Created
+Attaching to asm-1
+[2Kasm-1  | [llm-asm] engine=asm mode=kernel accel=tcg cpu=Nehalem smp=2 mem=1G ctx=512
+[2Kasm-1  | [llm-asm] cmd: qemu-system-x86_64 -accel tcg,thread=multi -cpu Nehalem -m 1G -smp 2 -nographic -no-reboot -device isa-debug-exit,iobase=0x501,iosize=0x02 -kernel /opt/llm-asm/kernel/asm-llm-os.elf -initrd /models/qwen3-0.6b-q8_0.asmbin -append prompt="What is the capital of Jamaica?" max_tokens=16 ctx=512 think=0 raw=0 shutdown=1 temp=0.0 topp=0.95 seed=42 print_tokens=0 single_turn=0
+[2Kasm-1  | [llm-asm] serial is the guest console (115200 8N1). Detach: Ctrl-A X. Guest halt: /halt or /quit.
+[2Kasm-1  | qemu-system-x86_64: multiboot knows VBE. we don't
+[2Kasm-1  | c[?7l[2J[0mSeaBIOS (version 1.16.2-debian-1.16.2-1)
+[2Kasm-1  | 
+[2Kasm-1  | 
+[2Kasm-1  | iPXE (http://ipxe.org) 00:03.0 CA00 PCI2.10 PnP PMM+3EFCF000+3EF0F000 CA00
+[2Kasm-1  | Press Ctrl-B to configure iPXE (PCI 00:03.0)...                                                                               
+[2Kasm-1  | 
+[2Kasm-1  | 
+[2Kasm-1  | Booting from ROM..
+[2Kasm-1  | ==============================================================================
+[2Kasm-1  |   asm-llm OS v2.0 | Bare-Metal Qwen3-0.6B in 100% Pure x86-64 Assembly
+[2Kasm-1  | ==============================================================================
+[2Kasm-1  |   CPU   : Intel Core i7 9xx (Nehalem Class Core (SSE2, 2403 MHz)
+[2Kasm-1  |   SMP   : 2/2 x86-64 cores online (APIC INIT-SIPI-SIPI, lock-free)
+[2Kasm-1  |   RAM   : 1023 MiB | Arena: 113 MiB | Boot: 118.54 ms
+[2Kasm-1  |   Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)
+[2Kasm-1  | ==============================================================================
+[2Kasm-1  | Prompt: What is the capital of Jamaica?
+[2Kasm-1  | The capital of Jamaica is Kingston.
+[2Kasm-1  | [asm-llm-os] prefill: 19 tok in 15140.55 ms (1.25 tok/s)
+[2Kasm-1  | [asm-llm-os] decode : 7 tok in 7141.85 ms (0.84 tok/s, cores=2) ctx=28/512
+[2Kasm-1  | [asm-llm-os] boot   : ready 118.54 ms | boot->1st-tok 15262.85 ms
+asm-1 exited with code 1
+Aborting on container exit...
+ Container llm-asm-docker-asm-1  Stopping
+ Container llm-asm-docker-asm-1  Stopped
+===== compose up TCG exit=1 2026-12-01T19:06:20-05:00 =====
+ Container llm-asm-docker-asm-1  Stopping
+ Container llm-asm-docker-asm-1  Stopped
+ Container llm-asm-docker-asm-1  Removing
+ Container llm-asm-docker-asm-1  Removed
+ Network llm-asm-docker_default  Removing
+ Network llm-asm-docker_default  Removed
+===== compose down done 2026-12-01T19:06:20-05:00 =====

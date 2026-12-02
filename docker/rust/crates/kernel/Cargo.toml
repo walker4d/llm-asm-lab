@@ -1,0 +1,19 @@
+[package]
+name = "llm-asm-kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "no_std Multiboot1 SSE2 kernel (scaffold; not a working OS)"
+
+[[bin]]
+name = "llm-asm-kernel"
+path = "src/main.rs"
+
+[dependencies]
+llm-asm-loader = { path = "../loader" }
+llm-asm-alloc = { path = "../alloc" }
+llm-asm-runner = { path = "../runner" }
+
+[lints]
+workspace = true

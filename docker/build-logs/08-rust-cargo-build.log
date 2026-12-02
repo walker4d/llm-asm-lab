@@ -1,0 +1,58 @@
+===== rust cargo kernel build start 2026-12-01T19:06:44-05:00 =====
++ rustc --version
+rustc 1.93.0-nightly (82ae0ee64 2025-10-31)
++ cargo --version
+cargo 1.93.0-nightly (6c1b61003 2025-10-28)
++ cd /opt/llm-rust
++ cargo build -p llm-asm-kernel --release --target /opt/llm-rust/x86_64-unknown-none-sse2.json -Z build-std=core,compiler_builtins -Z build-std-features=compiler-builtins-mem
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/opt/rustup/toolchains/nightly-2025-11-01-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names -C target-cpu=x86-64 -C target-feature=+sse,+sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2,-fma,-f16c,-avx512f -C link-arg=-Tcrates/kernel/linker.ld -C relocation-model=static -C code-model=kernel -C panic=abort --target /opt/llm-rust/x86_64-unknown-none-sse2.json --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: target-pointer-width: invalid type: string "64", expected u16 at line 9 column 30
+    |
+    = help: run `rustc --print target-list` for a list of built-in targets
+
+===== rust cargo kernel build exit=101 2026-12-01T19:06:44-05:00 =====
+   Compiling llm-asm-alloc v0.0.0 (/opt/llm-rust/crates/alloc)
+   Compiling llm-asm-loader v0.0.0 (/opt/llm-rust/crates/loader)
+   Compiling llm-asm-runner v0.0.0 (/opt/llm-rust/crates/runner)
+   Compiling llm-asm-linux-runner v0.0.0 (/opt/llm-rust/crates/linux-runner)
+error: linker `cc` not found
+  |
+  = note: No such file or directory (os error 2)
+
+error: could not compile `llm-asm-linux-runner` (bin "llm-asm-linux-runner") due to 1 previous error
+===== rust cargo linux-runner exit=101 2026-12-01T19:06:45-05:00 =====
+===== rust cargo kernel retry 2026-12-01T19:07:04-05:00 =====
+rustc 1.93.0-nightly (82ae0ee64 2025-10-31)
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/opt/rustup/toolchains/nightly-2025-11-01-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names -C target-cpu=x86-64 -C target-feature=+sse,+sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2,-fma,-f16c,-avx512f -C link-arg=-Tcrates/kernel/linker.ld -C relocation-model=static -C code-model=kernel -C panic=abort --target /opt/llm-rust/x86_64-unknown-none-sse2.json --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: frame-pointer: invalid frame pointer: 'none'. allowed values: 'always', 'non-leaf', 'may-omit' at line 20 column 25
+    |
+    = help: run `rustc --print target-list` for a list of built-in targets
+
+===== rust cargo kernel retry exit=101 2026-12-01T19:07:04-05:00 =====
+===== rust cargo kernel retry2 2026-12-01T19:07:15-05:00 =====
+rustc 1.93.0-nightly (82ae0ee64 2025-10-31)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded cfg-if v1.0.1
+  Downloaded rustc-literal-escaper v0.0.5
+  Downloaded getopts v0.2.24
+  Downloaded rustc-demangle v0.1.26
+  Downloaded hashbrown v0.15.5
+  Downloaded libc v0.2.177
+   Compiling compiler_builtins v0.1.160 (/opt/rustup/toolchains/nightly-2025-11-01-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/opt/rustup/toolchains/nightly-2025-11-01-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+error: linker `cc` not found
+  |
+  = note: No such file or directory (os error 2)
+
+error: could not compile `compiler_builtins` (build script) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+===== rust cargo kernel retry2 exit=101 2026-12-01T19:07:26-05:00 =====

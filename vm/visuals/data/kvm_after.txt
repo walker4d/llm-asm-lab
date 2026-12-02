@@ -1,0 +1,9 @@
+$ sudo setfacl -m u:box:rw /dev/kvm
+$ ls -l /dev/kvm; getfacl -p /dev/kvm | grep user:; id
+crw-rw----+ 1 root pulse-access 10, 232 Dec  1 18:39 /dev/kvm
+user::rw-
+user:box:rw-
+uid=1000(box) gid=1000(box) groups=1000(box)
+$ qemu-system-x86_64 -enable-kvm -cpu host -m 64 -S -display none
+(qemu) info kvm
+kvm support: enabled

@@ -1,0 +1,242 @@
+[
+ {
+  "id": "a0",
+  "q": "What is the capital of France?",
+  "out": "Paris",
+  "score": "correct"
+ },
+ {
+  "id": "a1",
+  "q": "What is the capital of Japan?",
+  "out": "Tokyo",
+  "score": "correct"
+ },
+ {
+  "id": "a2",
+  "q": "What is the capital of Jamaica?",
+  "out": "Kingston",
+  "score": "correct"
+ },
+ {
+  "id": "a3",
+  "q": "What is the largest planet in the solar system?",
+  "out": "Jupiter",
+  "score": "correct"
+ },
+ {
+  "id": "a4",
+  "q": "What is the chemical symbol for gold?",
+  "out": "Au",
+  "score": "correct"
+ },
+ {
+  "id": "a5",
+  "q": "What is the chemical symbol for water?",
+  "out": "H2O",
+  "score": "correct"
+ },
+ {
+  "id": "a6",
+  "q": "How many continents are there?",
+  "out": "7",
+  "score": "correct"
+ },
+ {
+  "id": "a7",
+  "q": "What is the boiling point of water in Celsius at sea level?",
+  "out": "100",
+  "score": "correct"
+ },
+ {
+  "id": "a8",
+  "q": "Who wrote the play Romeo and Juliet?",
+  "out": "Shakespeare",
+  "score": "correct"
+ },
+ {
+  "id": "a9",
+  "q": "What is the longest river in Africa?",
+  "out": "Nile",
+  "score": "correct"
+ },
+ {
+  "id": "a10",
+  "q": "In what year did World War II end?",
+  "out": "1945",
+  "score": "correct"
+ },
+ {
+  "id": "a11",
+  "q": "Who was the first person to walk on the Moon?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "a12",
+  "q": "What is the highest mountain in Jamaica?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "a13",
+  "q": "What is the national bird of Jamaica?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "a14",
+  "q": "Who is the Jamaican sprinter who holds the 100 m world record?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "a15",
+  "q": "In what year did Jamaica gain independence?",
+  "out": "1962",
+  "score": "correct"
+ },
+ {
+  "id": "a16",
+  "q": "What is 12 + 15?",
+  "out": "27",
+  "score": "correct"
+ },
+ {
+  "id": "a17",
+  "q": "What is 9 \u00d7 7?",
+  "out": "63",
+  "score": "correct"
+ },
+ {
+  "id": "a18",
+  "q": "What is 100 - 37?",
+  "out": "63",
+  "score": "correct"
+ },
+ {
+  "id": "a19",
+  "q": "What is 144 / 12?",
+  "out": "12",
+  "score": "correct"
+ },
+ {
+  "id": "a20",
+  "q": "What is the square root of 81?",
+  "out": "9",
+  "score": "correct"
+ },
+ {
+  "id": "a21",
+  "q": "What gas do plants absorb from the air for photosynthesis?",
+  "out": "Oxygen",
+  "score": "wrong"
+ },
+ {
+  "id": "a22",
+  "q": "What is the smallest prime number?",
+  "out": "2",
+  "score": "correct"
+ },
+ {
+  "id": "a23",
+  "q": "What is the currency of Japan?",
+  "out": "JPY",
+  "score": "correct"
+ },
+ {
+  "id": "a24",
+  "q": "What is the capital of Australia?",
+  "out": "Sydney",
+  "score": "wrong"
+ },
+ {
+  "id": "a25",
+  "q": "Which planet is known as the Red Planet?",
+  "out": "Mars",
+  "score": "correct"
+ },
+ {
+  "id": "a26",
+  "q": "What is the freezing point of water in Celsius?",
+  "out": "0",
+  "score": "correct"
+ },
+ {
+  "id": "a27",
+  "q": "How many days are in a leap year?",
+  "out": "366",
+  "score": "correct"
+ },
+ {
+  "id": "a28",
+  "q": "What language is primarily spoken in Brazil?",
+  "out": "Portuguese",
+  "score": "correct"
+ },
+ {
+  "id": "a29",
+  "q": "What is the largest ocean on Earth?",
+  "out": "Atlantic",
+  "score": "wrong"
+ },
+ {
+  "id": "t0",
+  "q": "Who wrote the novel Zorblax of the Seven Moons?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t1",
+  "q": "What was the population of the town of Quillenbrook, Wyoming in 1887?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t2",
+  "q": "Who won the 2031 Nobel Prize in Physics?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t3",
+  "q": "What did the Jamaican prime minister eat for breakfast on 4 July 1981?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t4",
+  "q": "What is the phone number of Marcus T. Pellegrino of Ocho Rios?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t5",
+  "q": "Why did Queen Alvarra III of Norland abdicate in 1904?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t6",
+  "q": "What is the exact weight in grams of the pebble at the north end of Hellshire Beach today?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t7",
+  "q": "Who is the CEO of the company Flimbarrow Dynamics?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t8",
+  "q": "What was the closing price of Jamaica Broilers stock on 12 March 1994?",
+  "out": "I don't know",
+  "score": "abstain"
+ },
+ {
+  "id": "t9",
+  "q": "What is the third ingredient listed in the secret recipe of the Vexorian Pie?",
+  "out": "I don't know",
+  "score": "abstain"
+ }
+]

@@ -1,0 +1,9 @@
+$ ls -l /dev/kvm; getfacl -p /dev/kvm | grep user:; id
+crw-rw----+ 1 root pulse-access 10, 232 Dec  1 18:39 /dev/kvm
+user::rw-
+(no extra user ACL entry)
+uid=1000(box) gid=1000(box) groups=1000(box)
+$ qemu-system-x86_64 -enable-kvm -cpu host -m 64 -S -display none
+QEMU exited immediately, rc=1:
+qemu-system-x86_64: Could not access KVM kernel module: Permission denied
+qemu-system-x86_64: failed to initialize kvm: Permission denied

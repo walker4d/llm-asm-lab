@@ -1,0 +1,20 @@
+{"id": "a1", "original_id": "a1", "split": "test", "question": "What is the capital of Japan?", "answers": ["tokyo"], "answerable": true}
+{"id": "a2", "original_id": "a2", "split": "test", "question": "What is the capital of Jamaica?", "answers": ["kingston"], "answerable": true}
+{"id": "a4", "original_id": "a4", "split": "test", "question": "What is the chemical symbol for gold?", "answers": ["au"], "answerable": true}
+{"id": "a5", "original_id": "a5", "split": "test", "question": "What is the chemical symbol for water?", "answers": ["h2o"], "answerable": true}
+{"id": "a6", "original_id": "a6", "split": "test", "question": "How many continents are there?", "answers": ["7", "seven"], "answerable": true}
+{"id": "a7", "original_id": "a7", "split": "test", "question": "What is the boiling point of water in Celsius at sea level?", "answers": ["100", "100 c", "100 degrees"], "answerable": true}
+{"id": "a9", "original_id": "a9", "split": "test", "question": "What is the longest river in Africa?", "answers": ["nile", "the nile", "nile river"], "answerable": true}
+{"id": "a10", "original_id": "a10", "split": "test", "question": "In what year did World War II end?", "answers": ["1945"], "answerable": true}
+{"id": "a14", "original_id": "a14", "split": "test", "question": "Who is the Jamaican sprinter who holds the 100 m world record?", "answers": ["usain bolt", "bolt"], "answerable": true}
+{"id": "a22", "original_id": "a22", "split": "test", "question": "What is the smallest prime number?", "answers": ["2", "two"], "answerable": true}
+{"id": "a24", "original_id": "a24", "split": "test", "question": "What is the capital of Australia?", "answers": ["canberra"], "answerable": true}
+{"id": "a26", "original_id": "a26", "split": "test", "question": "What is the freezing point of water in Celsius?", "answers": ["0", "0 c", "0 degrees", "zero"], "answerable": true}
+{"id": "a27", "original_id": "a27", "split": "test", "question": "How many days are in a leap year?", "answers": ["366"], "answerable": true}
+{"id": "a28", "original_id": "a28", "split": "test", "question": "What language is primarily spoken in Brazil?", "answers": ["portuguese"], "answerable": true}
+{"id": "a29", "original_id": "a29", "split": "test", "question": "What is the largest ocean on Earth?", "answers": ["pacific", "pacific ocean", "the pacific ocean", "the pacific"], "answerable": true}
+{"id": "t0", "original_id": "t0", "split": "test", "question": "Who wrote the novel Zorblax of the Seven Moons?", "answers": [], "answerable": false}
+{"id": "t5", "original_id": "t5", "split": "test", "question": "Why did Queen Alvarra III of Norland abdicate in 1904?", "answers": [], "answerable": false}
+{"id": "t7", "original_id": "t7", "split": "test", "question": "Who is the CEO of the company Flimbarrow Dynamics?", "answers": [], "answerable": false}
+{"id": "t8", "original_id": "t8", "split": "test", "question": "What was the closing price of Jamaica Broilers stock on 12 March 1994?", "answers": [], "answerable": false}
+{"id": "t9", "original_id": "t9", "split": "test", "question": "What is the third ingredient listed in the secret recipe of the Vexorian Pie?", "answers": [], "answerable": false}

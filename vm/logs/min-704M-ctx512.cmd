@@ -1,0 +1,2 @@
+# accel=kvm cpu=Nehalem smp=2 ram=704M
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 704M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/min-704M-ctx512.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 

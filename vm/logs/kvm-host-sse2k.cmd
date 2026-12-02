@@ -1,0 +1,2 @@
+# accel=kvm cpu=host smp=4 ram=2G
+qemu-system-x86_64 -enable-kvm -cpu host -m 2G -smp 4 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"Write\ a\ short\ paragraph\ about\ Jamaica.\"\ max_tokens=64\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/kvm-host-sse2k.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 

@@ -1,0 +1,16 @@
+# Build context is this packaging directory only (the Dockerfile clones
+# alesha-pro/llm.asm itself). Keep the context small.
+.git
+.gitignore
+**/.git
+**/target
+**/*.iso
+**/*.asmbin
+models/
+README.md
+*.md
+!rust/**/*.md
+.DS_Store
+**/.*.swp
+secrets/
+docker-compose*.yml

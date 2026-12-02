@@ -1,0 +1,7 @@
+# Nightly is required for -Z build-std against the custom JSON target.
+# Pin a date so container builds and developer machines stay in sync.
+# Bump only after `cargo build -p llm-asm-kernel --target ...` still configures.
+[toolchain]
+channel = "nightly-2025-11-01"
+components = ["rust-src", "llvm-tools-preview"]
+profile = "minimal"

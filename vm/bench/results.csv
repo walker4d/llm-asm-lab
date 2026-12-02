@@ -1,0 +1,12 @@
+timestamp,git_commit,config,flags,mem_limit,ctx,threads,set,prefill_tps,decode_tps,mem_peak_mib,oom,tok_agree,logit_top1,acc,halluc,over_abstain,avg_gen_tokens,item,prompt_tokens,runs,note
+2026-12-01 18:39:34,31ec3af,baseline,,1G,512,4,speed,51.06,44.9,668.1,0,,,,,,109,p128,109,5,median of 5
+2026-12-01 18:41:37,31ec3af,baseline,,1G,2048,4,speed,52.22,35.3,870.5,0,,,,,,256,p1k,890,5,median of 5
+2026-12-01 19:02:30,31ec3af,baseline,,1G,4096,4,speed,,,1024.0,0,,,,,,,p4k,,1,"median of 1 | TIMEOUT 300s in 1/1 runs (killed; thrashing at cgroup cap), rc=[137] | oom flag corrected 1->0 by hand: rc137 was my timeout kill (cgroup.kill), memory.events oom_kill was 0 while thrashing; memory.peak = cap"
+2026-12-01 19:04:06,31ec3af,baseline,,1G,512,4,quality_PILOT,,45.06,645.1,0,,,0.7667,0.075,0.1333,16.0,,,40,"PILOT 40q (30 answerable+10 traps), NOT the 250 set. correct=23 wrong=3 abstain_answerable=4 trap_abstain=10/10 trap_answered=0"
+2026-12-01 19:04:31,31ec3af,baseline,,2G,512,4,speed,51.41,45.29,667.9,0,,,,,,109,p128,109,5,median of 5
+2026-12-01 19:06:38,31ec3af,baseline,,2G,2048,4,speed,51.56,33.94,870.0,0,,,,,,256,p1k,890,5,median of 5
+2026-12-01 19:13:32,31ec3af,baseline,,2G,4096,4,speed,29.65,15.46,1458.1,0,,,,,,256,p4k,3605,3,median of 3
+2026-12-01 19:14:08,31ec3af,baseline,,2G,512,4,repeat,51.16,45.67,655.5,0,,,,,,71.0,,,10,"median over 10 prompts, 1 run each"
+2026-12-01 19:14:34,31ec3af,baseline,,2G,512,4,nonrepeat,27.41,48.03,644.4,0,,,,,,96.0,,,10,"median over 10 prompts, 1 run each"
+2026-12-01 19:17:09,31ec3af,baseline,,2G,512,4,fidelity,,47.48,651.0,0,1.0,,,,,88.0,,,50,baseline determinism: re-run of first 5 prompts vs first pass; ids saved as reference | logit_top1 not measured (needs --dump-logits per prompt)
+2026-12-01 19:19:10,31ec3af,baseline,,2G,512,4,quality_PILOT,,44.41,645.2,0,,,0.7667,0.075,0.1333,16.0,,,40,"PILOT 40q (30 answerable+10 traps), NOT the 250 set. correct=23 wrong=3 abstain_answerable=4 trap_abstain=10/10 trap_answered=0"

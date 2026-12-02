@@ -1,0 +1,40 @@
+== kvm-host-sse2k (CPU=host SMP=4 MAX_TOKENS=64 PROMPT=Write a short paragraph about Jamaica.)
+  CPU   : Intel(R) Xeon(R) Processor (SSE2, 2406 MHz)
+  Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)
+[asm-llm-os] prefill: 19 tok in 425.48 ms (44.66 tok/s)
+[asm-llm-os] decode : 64 tok in 1339.61 ms (47.03 tok/s, cores=4) ctx=83/512
+# accel=kvm cpu=host smp=4 ram=2G
+== kvm-nehalem-sse2k (CPU=Nehalem SMP=4 MAX_TOKENS=64 PROMPT=Write a short paragraph about Jamaica.)
+  CPU   : Intel Core i7 9xx (Nehalem Class Core (SSE2, 2406 MHz)
+  Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)
+[asm-llm-os] prefill: 19 tok in 429.48 ms (44.24 tok/s)
+[asm-llm-os] decode : 64 tok in 1359.77 ms (46.33 tok/s, cores=4) ctx=83/512
+# accel=kvm cpu=Nehalem smp=4 ram=2G
+== kvm-host-avx2k (CPU=host SMP=4 MAX_TOKENS=64 KERNEL=/workspace/llm-asm-review/build/asm-llm-os.elf PROMPT=Write a short paragraph about Jamaica.)
+  CPU   : Intel(R) Xeon(R) Processor (AVX2+FMA, 2408 MHz)
+  Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x00327000, 28L, ctx=512)
+[asm-llm-os] prefill: 19 tok in 379.82 ms (50.02 tok/s)
+[asm-llm-os] decode : 64 tok in 1012.74 ms (62.21 tok/s, cores=4) ctx=83/512
+# accel=kvm cpu=host smp=4 ram=2G
+== kvm-host-avx2k-capital (CPU=host SMP=4 MAX_TOKENS=32 KERNEL=/workspace/llm-asm-review/build/asm-llm-os.elf)
+  CPU   : Intel(R) Xeon(R) Processor (AVX2+FMA, 2407 MHz)
+  Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x00327000, 28L, ctx=512)
+[asm-llm-os] prefill: 19 tok in 397.28 ms (47.83 tok/s)
+[asm-llm-os] decode : 7 tok in 113.05 ms (53.07 tok/s, cores=4) ctx=28/512
+# accel=kvm cpu=host smp=4 ram=2G
+== kvm-nehalem-avx2k (CPU=Nehalem SMP=4 MAX_TOKENS=16 KERNEL=/workspace/llm-asm-review/build/asm-llm-os.elf)
+[FATAL] CPU lacks AVX2+FMA+XSAVE (use QEMU -cpu host)
+# accel=kvm cpu=Nehalem smp=4 ram=2G
+== kvm-nehalem-sse2k-capital (CPU=Nehalem SMP=4 MAX_TOKENS=32)
+  CPU   : Intel Core i7 9xx (Nehalem Class Core (SSE2, 2406 MHz)
+  Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)
+[asm-llm-os] prefill: 19 tok in 431.59 ms (44.02 tok/s)
+[asm-llm-os] decode : 7 tok in 190.14 ms (31.56 tok/s, cores=4) ctx=28/512
+# accel=kvm cpu=Nehalem smp=4 ram=2G
+== kvm-host-sse2k-capital (CPU=host SMP=4 MAX_TOKENS=32)
+  CPU   : Intel(R) Xeon(R) Processor (SSE2, 2406 MHz)
+  Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)
+[asm-llm-os] prefill: 19 tok in 431.74 ms (44.01 tok/s)
+[asm-llm-os] decode : 7 tok in 206.59 ms (29.04 tok/s, cores=4) ctx=28/512
+# accel=kvm cpu=host smp=4 ram=2G
+ALLDONE

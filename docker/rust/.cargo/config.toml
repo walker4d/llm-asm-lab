@@ -1,0 +1,19 @@
+# Workspace cargo config. There is intentionally no default [build] target
+# and no [unstable] build-std here: build-std is passed only on the kernel
+# cargo command (see Makefile / rust/README.md). Putting it here would break
+# the optional std Linux runner, which must use the host triple.
+#
+# ISA restriction (SSE2 only) is applied both here and in the target JSON so
+# a plain `cargo build -p llm-asm-kernel --target x86_64-unknown-none-sse2.json`
+# cannot silently emit AVX.
+
+[target.x86_64-unknown-none-sse2]
+linker = "rust-lld"
+rustflags = [
+    "-C", "target-cpu=x86-64",
+    "-C", "target-feature=+sse,+sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2,-fma,-f16c,-avx512f",
+    "-C", "link-arg=-Tcrates/kernel/linker.ld",
+    "-C", "relocation-model=static",
+    "-C", "code-model=kernel",
+    "-C", "panic=abort",
+]

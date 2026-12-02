@@ -1,0 +1,5 @@
+-m 1344M ctx=4096: FATAL] model_init failed (arena OOM or bad header) 
+-m 1408M ctx=4096: FATAL] model_init failed (arena OOM or bad header) 
+-m 1472M ctx=4096: FATAL] model_init failed (arena OOM or bad header) 
+-m 1504M ctx=4096: FATAL] model_init failed (arena OOM or bad header) 
+-m 1520M ctx=4096: Arena: 898 MiB The capital of Jamaica is Kingston. 

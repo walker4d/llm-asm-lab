@@ -1,0 +1,1 @@
+[FATAL] CPU lacks AVX2+FMA+XSAVE (use QEMU -cpu host)

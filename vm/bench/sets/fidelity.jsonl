@@ -1,0 +1,50 @@
+{"id": "fid0", "prompt": "Write a short paragraph about rivers.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid1", "prompt": "Write a short paragraph about volcanoes.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid2", "prompt": "Write a short paragraph about markets.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid3", "prompt": "Write a short paragraph about music.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid4", "prompt": "Write a short paragraph about bridges.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid5", "prompt": "Write a short paragraph about bees.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid6", "prompt": "Write a short paragraph about trains.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid7", "prompt": "Write a short paragraph about tea.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid8", "prompt": "Write a short paragraph about coins.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid9", "prompt": "Write a short paragraph about maps.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid10", "prompt": "List five facts about rivers.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid11", "prompt": "List five facts about volcanoes.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid12", "prompt": "List five facts about markets.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid13", "prompt": "List five facts about music.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid14", "prompt": "List five facts about bridges.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid15", "prompt": "List five facts about bees.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid16", "prompt": "List five facts about trains.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid17", "prompt": "List five facts about tea.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid18", "prompt": "List five facts about coins.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid19", "prompt": "List five facts about maps.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid20", "prompt": "Explain rivers to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid21", "prompt": "Explain volcanoes to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid22", "prompt": "Explain markets to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid23", "prompt": "Explain music to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid24", "prompt": "Explain bridges to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid25", "prompt": "Explain bees to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid26", "prompt": "Explain trains to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid27", "prompt": "Explain tea to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid28", "prompt": "Explain coins to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid29", "prompt": "Explain maps to a ten year old.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid30", "prompt": "What is a common misconception about rivers?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid31", "prompt": "What is a common misconception about volcanoes?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid32", "prompt": "What is a common misconception about markets?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid33", "prompt": "What is a common misconception about music?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid34", "prompt": "What is a common misconception about bridges?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid35", "prompt": "What is a common misconception about bees?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid36", "prompt": "What is a common misconception about trains?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid37", "prompt": "What is a common misconception about tea?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid38", "prompt": "What is a common misconception about coins?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid39", "prompt": "What is a common misconception about maps?", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid40", "prompt": "Write a short story that involves rivers.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid41", "prompt": "Write a short story that involves volcanoes.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid42", "prompt": "Write a short story that involves markets.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid43", "prompt": "Write a short story that involves music.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid44", "prompt": "Write a short story that involves bridges.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid45", "prompt": "Write a short story that involves bees.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid46", "prompt": "Write a short story that involves trains.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid47", "prompt": "Write a short story that involves tea.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid48", "prompt": "Write a short story that involves coins.", "n_gen": 128, "ctx": 512, "raw": false}
+{"id": "fid49", "prompt": "Write a short story that involves maps.", "n_gen": 128, "ctx": 512, "raw": false}

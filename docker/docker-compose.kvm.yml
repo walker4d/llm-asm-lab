@@ -1,0 +1,40 @@
+# Override: pass the host KVM device into both services.
+#
+# Usage (Linux only; Docker Desktop for Mac/Windows has no /dev/kvm):
+#   export KVM_GID=$(stat -c '%g' /dev/kvm)
+#   docker compose -f docker-compose.yml -f docker-compose.kvm.yml up
+#   docker compose -f docker-compose.yml -f docker-compose.kvm.yml --profile rust up rust
+#
+# Host checks before you start:
+#   test -c /dev/kvm && ls -l /dev/kvm
+#   # typically root:kvm, mode 0660. Your user must be in group kvm
+#   # (or otherwise able to rw the device), and KVM_GID must be the
+#   # *host* numeric GID — the group name "kvm" inside the container
+#   # will not match the host GID.
+#   grep -E 'vmx|svm' /proc/cpuinfo
+#
+# Inside the container the entrypoint uses ACCEL=kvm, which adds
+#   -enable-kvm -cpu $CPU
+# For near-native speed on a capable host, also set CPU=host
+# (the SSE2 kernel still runs; host merely exposes the real ISA).
+#
+# This file does not change MEM / mem_limit / CTX.
+
+services:
+  asm:
+    devices:
+      - /dev/kvm:/dev/kvm
+    group_add:
+      - "${KVM_GID:?export KVM_GID=$$(stat -c %g /dev/kvm)}"
+    environment:
+      ACCEL: kvm
+      # Uncomment or set on the command line for host CPU passthrough:
+      # CPU: host
+
+  rust:
+    devices:
+      - /dev/kvm:/dev/kvm
+    group_add:
+      - "${KVM_GID:?export KVM_GID=$$(stat -c %g /dev/kvm)}"
+    environment:
+      ACCEL: kvm

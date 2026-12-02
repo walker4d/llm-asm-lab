@@ -1,0 +1,3 @@
+REPOSITORY   TAG       IMAGE ID       SIZE      CREATED AT
+llm-asm      rust      c715b36ffc00   3.16GB    2026-12-01 19:05:25 -0500 EST
+llm-asm      asm       9412aabaff99   187MB     2026-12-01 19:04:31 -0500 EST

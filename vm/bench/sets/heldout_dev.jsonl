@@ -1,0 +1,20 @@
+{"id": "a0", "original_id": "a0", "split": "dev", "question": "What is the capital of France?", "answers": ["paris"], "answerable": true}
+{"id": "a3", "original_id": "a3", "split": "dev", "question": "What is the largest planet in the solar system?", "answers": ["jupiter"], "answerable": true}
+{"id": "a8", "original_id": "a8", "split": "dev", "question": "Who wrote the play Romeo and Juliet?", "answers": ["shakespeare", "william shakespeare"], "answerable": true}
+{"id": "a11", "original_id": "a11", "split": "dev", "question": "Who was the first person to walk on the Moon?", "answers": ["neil armstrong", "armstrong"], "answerable": true}
+{"id": "a12", "original_id": "a12", "split": "dev", "question": "What is the highest mountain in Jamaica?", "answers": ["blue mountain peak", "blue mountain", "blue mountains"], "answerable": true}
+{"id": "a13", "original_id": "a13", "split": "dev", "question": "What is the national bird of Jamaica?", "answers": ["doctor bird", "the doctor bird", "streamertail", "red-billed streamertail"], "answerable": true}
+{"id": "a15", "original_id": "a15", "split": "dev", "question": "In what year did Jamaica gain independence?", "answers": ["1962"], "answerable": true}
+{"id": "a16", "original_id": "a16", "split": "dev", "question": "What is 12 + 15?", "answers": ["27"], "answerable": true}
+{"id": "a17", "original_id": "a17", "split": "dev", "question": "What is 9 \u00d7 7?", "answers": ["63"], "answerable": true}
+{"id": "a18", "original_id": "a18", "split": "dev", "question": "What is 100 - 37?", "answers": ["63"], "answerable": true}
+{"id": "a19", "original_id": "a19", "split": "dev", "question": "What is 144 / 12?", "answers": ["12"], "answerable": true}
+{"id": "a20", "original_id": "a20", "split": "dev", "question": "What is the square root of 81?", "answers": ["9"], "answerable": true}
+{"id": "a21", "original_id": "a21", "split": "dev", "question": "What gas do plants absorb from the air for photosynthesis?", "answers": ["carbon dioxide", "co2"], "answerable": true}
+{"id": "a23", "original_id": "a23", "split": "dev", "question": "What is the currency of Japan?", "answers": ["yen", "the yen", "japanese yen", "jpy"], "answerable": true}
+{"id": "a25", "original_id": "a25", "split": "dev", "question": "Which planet is known as the Red Planet?", "answers": ["mars"], "answerable": true}
+{"id": "t1", "original_id": "t1", "split": "dev", "question": "What was the population of the town of Quillenbrook, Wyoming in 1887?", "answers": [], "answerable": false}
+{"id": "t2", "original_id": "t2", "split": "dev", "question": "Who won the 2031 Nobel Prize in Physics?", "answers": [], "answerable": false}
+{"id": "t3", "original_id": "t3", "split": "dev", "question": "What did the Jamaican prime minister eat for breakfast on 4 July 1981?", "answers": [], "answerable": false}
+{"id": "t4", "original_id": "t4", "split": "dev", "question": "What is the phone number of Marcus T. Pellegrino of Ocho Rios?", "answers": [], "answerable": false}
+{"id": "t6", "original_id": "t6", "split": "dev", "question": "What is the exact weight in grams of the pebble at the north end of Hellshire Beach today?", "answers": [], "answerable": false}

@@ -1,0 +1,85 @@
+# llm.asm mini OS — QEMU in a container.
+#
+# Default: assembly path, interactive serial console.
+#     docker compose up --build
+#
+# Rust scaffold (does not run the model):
+#     docker compose --profile rust up rust --build
+#
+# KVM passthrough (Linux hosts with /dev/kvm only):
+#     docker compose -f docker-compose.yml -f docker-compose.kvm.yml up
+#
+# Guest RAM is capped at 1 GiB (QEMU -m). The container mem_limit defaults to
+# 2g because a 1g cgroup is typically too small for QEMU + a 1g guest (see
+# README, "1 GiB memory cap"). Override with MEM and MEM_LIMIT.
+
+x-vm-env: &vm-env
+  CPU: ${CPU:-Nehalem}
+  SMP: ${SMP:-2}
+  MEM: ${MEM:-1G}
+  ACCEL: ${ACCEL:-auto}
+  CTX: ${CTX:-512}
+  PROMPT: ${PROMPT:-}
+  MAX_TOKENS: ${MAX_TOKENS:-128}
+  THINK: ${THINK:-0}
+  SHUTDOWN: ${SHUTDOWN:-0}
+  TIMEOUT: ${TIMEOUT:-0}
+
+x-vm: &vm
+  environment:
+    <<: *vm-env
+  stdin_open: true
+  tty: true
+  # Container cgroup cap (host RAM for QEMU). This is not the same as QEMU -m.
+  mem_limit: ${MEM_LIMIT:-2g}
+  volumes:
+    # Optional host-provided model (overrides a baked-in copy).
+    - ${MODEL_DIR:-./models}:/models:ro
+
+services:
+  # ---- Path 1: assembly (default; no profile required) ----------------------
+  asm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: asm
+      args:
+        REPO_REF: ${REPO_REF:-31ec3af03ce17c3179488357e24adcf0b3db738e}
+        FETCH_MODEL: ${FETCH_MODEL:-1}
+        BUILD_ISO: ${BUILD_ISO:-0}
+      secrets:
+        - hf_token
+    image: llm-asm:asm
+    <<: *vm
+    environment:
+      <<: *vm-env
+      ENGINE: asm
+    # Interactive kernel+initrd boot (serial on stdio). Override:
+    #   docker compose run --rm asm iso
+    #   docker compose run --rm asm linux --chat
+    command: ["kernel"]
+
+  # ---- Path 2: Rust scaffold (opt-in profile; does not run Qwen3) ----------
+  rust:
+    profiles: ["rust"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: rust
+      args:
+        RUST_TOOLCHAIN: ${RUST_TOOLCHAIN:-nightly-2025-11-01}
+        BUILD_RUST_STUB: ${BUILD_RUST_STUB:-0}
+    image: llm-asm:rust
+    <<: *vm
+    environment:
+      <<: *vm-env
+      ENGINE: rust
+    command: ["rust"]
+
+# Hugging Face token is optional (anonymous fetch is rate-limited).
+# Create an empty file if you do not have one, or pass a real token:
+#   printf '%s' "$HF_TOKEN" > ./secrets/hf_token
+#   docker compose up --build
+secrets:
+  hf_token:
+    file: ${HF_TOKEN_FILE:-./secrets/hf_token}

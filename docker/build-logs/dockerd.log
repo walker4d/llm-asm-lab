@@ -1,0 +1,165 @@
+time="2026-12-01T19:03:49.014735037-05:00" level=info msg="Starting up"
+time="2026-12-01T19:03:49.016236928-05:00" level=info msg="containerd not running, starting managed containerd"
+time="2026-12-01T19:03:49.018225198-05:00" level=info msg="started new containerd process" address=/var/run/docker/containerd/containerd.sock module=libcontainerd pid=817912
+time="2026-12-01T19:03:49.082386486-05:00" level=info msg="starting containerd" revision="1.7.24~ds1-6+deb13u1" version="1.7.24~ds1"
+time="2026-12-01T19:03:49.093054158-05:00" level=info msg="loading plugin \"io.containerd.event.v1.exchange\"..." type=io.containerd.event.v1
+time="2026-12-01T19:03:49.093097165-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.opt\"..." type=io.containerd.internal.v1
+time="2026-12-01T19:03:49.094622954-05:00" level=info msg="loading plugin \"io.containerd.warning.v1.deprecations\"..." type=io.containerd.warning.v1
+time="2026-12-01T19:03:49.094634437-05:00" level=info msg="loading plugin \"io.containerd.snapshotter.v1.blockfile\"..." type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.094679306-05:00" level=info msg="skip loading plugin \"io.containerd.snapshotter.v1.blockfile\"..." error="no scratch file generator: skip plugin" type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.094685777-05:00" level=info msg="loading plugin \"io.containerd.snapshotter.v1.btrfs\"..." type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.094816178-05:00" level=info msg="skip loading plugin \"io.containerd.snapshotter.v1.btrfs\"..." error="path /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.btrfs (ext4) must be a btrfs filesystem to be used with the btrfs snapshotter: skip plugin" type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.094828534-05:00" level=info msg="loading plugin \"io.containerd.snapshotter.v1.devmapper\"..." type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.094836382-05:00" level=info msg="skip loading plugin \"io.containerd.snapshotter.v1.devmapper\"..." error="devmapper not configured: skip plugin" type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.094841659-05:00" level=info msg="loading plugin \"io.containerd.snapshotter.v1.native\"..." type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.094926176-05:00" level=info msg="loading plugin \"io.containerd.snapshotter.v1.overlayfs\"..." type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.095194528-05:00" level=info msg="loading plugin \"io.containerd.snapshotter.v1.aufs\"..." type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.105884795-05:00" level=info msg="skip loading plugin \"io.containerd.snapshotter.v1.aufs\"..." error="aufs is not supported (modprobe aufs failed: exit status 1 \"modprobe: FATAL: Module aufs not found in directory /lib/modules/6.12.113+\\n\"): skip plugin" type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.105912143-05:00" level=info msg="loading plugin \"io.containerd.snapshotter.v1.zfs\"..." type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.106002567-05:00" level=info msg="skip loading plugin \"io.containerd.snapshotter.v1.zfs\"..." error="path /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.zfs must be a zfs filesystem to be used with the zfs snapshotter: skip plugin" type=io.containerd.snapshotter.v1
+time="2026-12-01T19:03:49.106011739-05:00" level=info msg="loading plugin \"io.containerd.content.v1.content\"..." type=io.containerd.content.v1
+time="2026-12-01T19:03:49.106027123-05:00" level=info msg="loading plugin \"io.containerd.metadata.v1.bolt\"..." type=io.containerd.metadata.v1
+time="2026-12-01T19:03:49.106091088-05:00" level=info msg="metadata content store policy set" policy=shared
+time="2026-12-01T19:03:49.109207176-05:00" level=info msg="loading plugin \"io.containerd.gc.v1.scheduler\"..." type=io.containerd.gc.v1
+time="2026-12-01T19:03:49.109254080-05:00" level=info msg="loading plugin \"io.containerd.differ.v1.walking\"..." type=io.containerd.differ.v1
+time="2026-12-01T19:03:49.109268768-05:00" level=info msg="loading plugin \"io.containerd.lease.v1.manager\"..." type=io.containerd.lease.v1
+time="2026-12-01T19:03:49.109289379-05:00" level=info msg="loading plugin \"io.containerd.streaming.v1.manager\"..." type=io.containerd.streaming.v1
+time="2026-12-01T19:03:49.109298480-05:00" level=info msg="loading plugin \"io.containerd.runtime.v1.linux\"..." type=io.containerd.runtime.v1
+time="2026-12-01T19:03:49.109420186-05:00" level=info msg="loading plugin \"io.containerd.monitor.v1.cgroups\"..." type=io.containerd.monitor.v1
+time="2026-12-01T19:03:49.110012228-05:00" level=info msg="loading plugin \"io.containerd.runtime.v2.task\"..." type=io.containerd.runtime.v2
+time="2026-12-01T19:03:49.110800314-05:00" level=info msg="loading plugin \"io.containerd.runtime.v2.shim\"..." type=io.containerd.runtime.v2
+time="2026-12-01T19:03:49.110822120-05:00" level=info msg="loading plugin \"io.containerd.sandbox.store.v1.local\"..." type=io.containerd.sandbox.store.v1
+time="2026-12-01T19:03:49.110831975-05:00" level=info msg="loading plugin \"io.containerd.sandbox.controller.v1.local\"..." type=io.containerd.sandbox.controller.v1
+time="2026-12-01T19:03:49.110843208-05:00" level=info msg="loading plugin \"io.containerd.service.v1.containers-service\"..." type=io.containerd.service.v1
+time="2026-12-01T19:03:49.110852353-05:00" level=info msg="loading plugin \"io.containerd.service.v1.content-service\"..." type=io.containerd.service.v1
+time="2026-12-01T19:03:49.110859301-05:00" level=info msg="loading plugin \"io.containerd.service.v1.diff-service\"..." type=io.containerd.service.v1
+time="2026-12-01T19:03:49.110868477-05:00" level=info msg="loading plugin \"io.containerd.service.v1.images-service\"..." type=io.containerd.service.v1
+time="2026-12-01T19:03:49.110876807-05:00" level=info msg="loading plugin \"io.containerd.service.v1.introspection-service\"..." type=io.containerd.service.v1
+time="2026-12-01T19:03:49.110885117-05:00" level=info msg="loading plugin \"io.containerd.service.v1.namespaces-service\"..." type=io.containerd.service.v1
+time="2026-12-01T19:03:49.110894311-05:00" level=info msg="loading plugin \"io.containerd.service.v1.snapshots-service\"..." type=io.containerd.service.v1
+time="2026-12-01T19:03:49.110902154-05:00" level=info msg="loading plugin \"io.containerd.service.v1.tasks-service\"..." type=io.containerd.service.v1
+time="2026-12-01T19:03:49.110920883-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.containers\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.110944393-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.content\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.110952867-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.diff\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.110963409-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.events\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.110972474-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.images\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.110983656-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.introspection\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.110991153-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.leases\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.110999992-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.namespaces\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111015508-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.sandbox-controllers\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111026216-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.sandboxes\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111034464-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.snapshots\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111040724-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.streaming\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111047716-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.tasks\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111060599-05:00" level=info msg="loading plugin \"io.containerd.transfer.v1.local\"..." type=io.containerd.transfer.v1
+time="2026-12-01T19:03:49.111076846-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.transfer\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111084133-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.version\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111091821-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.restart\"..." type=io.containerd.internal.v1
+time="2026-12-01T19:03:49.111361247-05:00" level=info msg="loading plugin \"io.containerd.tracing.processor.v1.otlp\"..." type=io.containerd.tracing.processor.v1
+time="2026-12-01T19:03:49.111379209-05:00" level=info msg="skip loading plugin \"io.containerd.tracing.processor.v1.otlp\"..." error="skip plugin: tracing endpoint not configured" type=io.containerd.tracing.processor.v1
+time="2026-12-01T19:03:49.111385358-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.tracing\"..." type=io.containerd.internal.v1
+time="2026-12-01T19:03:49.111391716-05:00" level=info msg="skip loading plugin \"io.containerd.internal.v1.tracing\"..." error="skip plugin: tracing endpoint not configured" type=io.containerd.internal.v1
+time="2026-12-01T19:03:49.111396771-05:00" level=info msg="loading plugin \"io.containerd.grpc.v1.healthcheck\"..." type=io.containerd.grpc.v1
+time="2026-12-01T19:03:49.111408832-05:00" level=info msg="loading plugin \"io.containerd.nri.v1.nri\"..." type=io.containerd.nri.v1
+time="2026-12-01T19:03:49.111416820-05:00" level=info msg="NRI interface is disabled by configuration."
+time="2026-12-01T19:03:49.111776426-05:00" level=info msg=serving... address=/var/run/docker/containerd/containerd-debug.sock
+time="2026-12-01T19:03:49.111814816-05:00" level=info msg=serving... address=/var/run/docker/containerd/containerd.sock.ttrpc
+time="2026-12-01T19:03:49.111848099-05:00" level=info msg=serving... address=/var/run/docker/containerd/containerd.sock
+time="2026-12-01T19:03:49.111860560-05:00" level=info msg="containerd successfully booted in 0.031886s"
+time="2026-12-01T19:03:50.052523549-05:00" level=info msg="Loading containers: start."
+time="2026-12-01T19:03:50.129114766-05:00" level=info msg="Default bridge (docker0) is assigned with an IP address 172.17.0.0/16. Daemon option --bip can be used to set a preferred IP address"
+time="2026-12-01T19:03:50.196918391-05:00" level=info msg="Loading containers: done."
+time="2026-12-01T19:03:50.207879246-05:00" level=info msg="Docker daemon" commit=411e817 containerd-snapshotter=false storage-driver=overlay2 version=26.1.5+dfsg1
+time="2026-12-01T19:03:50.207986300-05:00" level=info msg="Daemon has completed initialization"
+time="2026-12-01T19:03:50.254624047-05:00" level=info msg="API listen on /var/run/docker.sock"
+time="2026-12-01T19:04:16.732029288-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:16.733935614-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:23.867991439-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:24.078694442-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:24.215588775-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:28.531407996-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:28.604603082-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:30.450692501-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:30.530443157-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:30.807927401-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:30.839430919-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:31.071363789-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:31.076855736-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:31.202563679-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:31.238895427-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:31.356362167-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:31.544814488-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:31.707410700-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+2026/12/01 19:04:36 http2: server: error reading preface from client @: read unix /var/run/docker.sock->@: read: connection reset by peer
+time="2026-12-01T19:04:36.928227513-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:36.942471940-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:40.062223003-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.3: invalid argument"
+time="2026-12-01T19:04:46.771606886-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:04:47.047123326-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:05:02.019745757-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:05:02.395922377-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:05:02.531741989-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:05:12.342176454-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:05:24.963987762-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:05:54.822227132-05:00" level=warning msg="Failed to delete conntrack state for 172.18.0.2: invalid argument"
+time="2026-12-01T19:05:54.860259657-05:00" level=info msg="loading plugin \"io.containerd.event.v1.publisher\"..." runtime=io.containerd.runc.v2 type=io.containerd.event.v1
+time="2026-12-01T19:05:54.860343501-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.shutdown\"..." runtime=io.containerd.runc.v2 type=io.containerd.internal.v1
+time="2026-12-01T19:05:54.860354065-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.task\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:05:54.860539953-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.pause\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:06:20.018397026-05:00" level=info msg="ignoring event" container=ab88ffc68ba11bb60873192524e70670691af93e4afd91c18bd5d1c39fcb9433 module=libcontainerd namespace=moby topic=/tasks/delete type="*events.TaskDelete"
+time="2026-12-01T19:06:20.018534979-05:00" level=info msg="shim disconnected" id=ab88ffc68ba11bb60873192524e70670691af93e4afd91c18bd5d1c39fcb9433 namespace=moby
+time="2026-12-01T19:06:20.020132411-05:00" level=warning msg="cleaning up after shim disconnected" id=ab88ffc68ba11bb60873192524e70670691af93e4afd91c18bd5d1c39fcb9433 namespace=moby
+time="2026-12-01T19:06:20.020147745-05:00" level=info msg="cleaning up dead shim" namespace=moby
+time="2026-12-01T19:06:20.033187263-05:00" level=warning msg="failed to close stdin: task ab88ffc68ba11bb60873192524e70670691af93e4afd91c18bd5d1c39fcb9433 not found: not found"
+time="2026-12-01T19:06:20.039843477-05:00" level=warning msg="Failed to delete conntrack state for 172.18.0.2: invalid argument"
+time="2026-12-01T19:06:30.927570814-05:00" level=warning msg="Failed to delete conntrack state for 172.19.0.2: invalid argument"
+time="2026-12-01T19:06:30.950799031-05:00" level=info msg="loading plugin \"io.containerd.event.v1.publisher\"..." runtime=io.containerd.runc.v2 type=io.containerd.event.v1
+time="2026-12-01T19:06:30.950914924-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.shutdown\"..." runtime=io.containerd.runc.v2 type=io.containerd.internal.v1
+time="2026-12-01T19:06:30.950932016-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.task\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:06:30.951035610-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.pause\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:06:33.621279780-05:00" level=info msg="shim disconnected" id=18eb4f0663e4405ad825546dea1593dc6cfcb6c597af313d44c590a38bf53d08 namespace=moby
+time="2026-12-01T19:06:33.621353823-05:00" level=warning msg="cleaning up after shim disconnected" id=18eb4f0663e4405ad825546dea1593dc6cfcb6c597af313d44c590a38bf53d08 namespace=moby
+time="2026-12-01T19:06:33.621359190-05:00" level=info msg="cleaning up dead shim" namespace=moby
+time="2026-12-01T19:06:33.621418589-05:00" level=info msg="ignoring event" container=18eb4f0663e4405ad825546dea1593dc6cfcb6c597af313d44c590a38bf53d08 module=libcontainerd namespace=moby topic=/tasks/delete type="*events.TaskDelete"
+time="2026-12-01T19:06:33.630792015-05:00" level=warning msg="failed to close stdin: task 18eb4f0663e4405ad825546dea1593dc6cfcb6c597af313d44c590a38bf53d08 not found: not found"
+time="2026-12-01T19:06:33.636171581-05:00" level=warning msg="Failed to delete conntrack state for 172.19.0.2: invalid argument"
+time="2026-12-01T19:06:44.176492697-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:06:44.204943067-05:00" level=info msg="loading plugin \"io.containerd.event.v1.publisher\"..." runtime=io.containerd.runc.v2 type=io.containerd.event.v1
+time="2026-12-01T19:06:44.205006151-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.shutdown\"..." runtime=io.containerd.runc.v2 type=io.containerd.internal.v1
+time="2026-12-01T19:06:44.205015176-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.task\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:06:44.205198597-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.pause\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:06:44.615850523-05:00" level=info msg="shim disconnected" id=ebe51109afc672059a916bab51721d4542425d3c1c680f31fbc23c99b4e5c2a1 namespace=moby
+time="2026-12-01T19:06:44.615968150-05:00" level=warning msg="cleaning up after shim disconnected" id=ebe51109afc672059a916bab51721d4542425d3c1c680f31fbc23c99b4e5c2a1 namespace=moby
+time="2026-12-01T19:06:44.615987520-05:00" level=info msg="cleaning up dead shim" namespace=moby
+time="2026-12-01T19:06:44.616033436-05:00" level=info msg="ignoring event" container=ebe51109afc672059a916bab51721d4542425d3c1c680f31fbc23c99b4e5c2a1 module=libcontainerd namespace=moby topic=/tasks/delete type="*events.TaskDelete"
+time="2026-12-01T19:06:44.630928814-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:06:44.727320448-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:06:44.747408965-05:00" level=info msg="loading plugin \"io.containerd.event.v1.publisher\"..." runtime=io.containerd.runc.v2 type=io.containerd.event.v1
+time="2026-12-01T19:06:44.747909089-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.shutdown\"..." runtime=io.containerd.runc.v2 type=io.containerd.internal.v1
+time="2026-12-01T19:06:44.747920442-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.task\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:06:44.747983905-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.pause\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:06:45.172693359-05:00" level=info msg="shim disconnected" id=839a1091e9c1871d74d09b9740ad4e15f1cad7424d2574ee910f336cd8c3abb0 namespace=moby
+time="2026-12-01T19:06:45.172721128-05:00" level=info msg="ignoring event" container=839a1091e9c1871d74d09b9740ad4e15f1cad7424d2574ee910f336cd8c3abb0 module=libcontainerd namespace=moby topic=/tasks/delete type="*events.TaskDelete"
+time="2026-12-01T19:06:45.172764651-05:00" level=warning msg="cleaning up after shim disconnected" id=839a1091e9c1871d74d09b9740ad4e15f1cad7424d2574ee910f336cd8c3abb0 namespace=moby
+time="2026-12-01T19:06:45.172770323-05:00" level=info msg="cleaning up dead shim" namespace=moby
+time="2026-12-01T19:06:45.185044093-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:07:04.283231638-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:07:04.301442893-05:00" level=info msg="loading plugin \"io.containerd.event.v1.publisher\"..." runtime=io.containerd.runc.v2 type=io.containerd.event.v1
+time="2026-12-01T19:07:04.301500899-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.shutdown\"..." runtime=io.containerd.runc.v2 type=io.containerd.internal.v1
+time="2026-12-01T19:07:04.301508068-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.task\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:07:04.301577602-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.pause\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:07:04.568189437-05:00" level=info msg="shim disconnected" id=d238af3b53fab5953358c814ae2c1b6ae7512560f3ef6f054846f9e6ff73b1c7 namespace=moby
+time="2026-12-01T19:07:04.568347225-05:00" level=warning msg="cleaning up after shim disconnected" id=d238af3b53fab5953358c814ae2c1b6ae7512560f3ef6f054846f9e6ff73b1c7 namespace=moby
+time="2026-12-01T19:07:04.568352722-05:00" level=info msg="cleaning up dead shim" namespace=moby
+time="2026-12-01T19:07:04.568350575-05:00" level=info msg="ignoring event" container=d238af3b53fab5953358c814ae2c1b6ae7512560f3ef6f054846f9e6ff73b1c7 module=libcontainerd namespace=moby topic=/tasks/delete type="*events.TaskDelete"
+time="2026-12-01T19:07:04.581542654-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:07:15.238308979-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"
+time="2026-12-01T19:07:15.257883709-05:00" level=info msg="loading plugin \"io.containerd.event.v1.publisher\"..." runtime=io.containerd.runc.v2 type=io.containerd.event.v1
+time="2026-12-01T19:07:15.257947087-05:00" level=info msg="loading plugin \"io.containerd.internal.v1.shutdown\"..." runtime=io.containerd.runc.v2 type=io.containerd.internal.v1
+time="2026-12-01T19:07:15.257963968-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.task\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:07:15.258040809-05:00" level=info msg="loading plugin \"io.containerd.ttrpc.v1.pause\"..." runtime=io.containerd.runc.v2 type=io.containerd.ttrpc.v1
+time="2026-12-01T19:07:26.696213118-05:00" level=info msg="shim disconnected" id=0b7d1ffd8e0e6ed64103ccba4865ac516a46b57e98609f537bb8764067a6bfcd namespace=moby
+time="2026-12-01T19:07:26.696280607-05:00" level=warning msg="cleaning up after shim disconnected" id=0b7d1ffd8e0e6ed64103ccba4865ac516a46b57e98609f537bb8764067a6bfcd namespace=moby
+time="2026-12-01T19:07:26.696290450-05:00" level=info msg="cleaning up dead shim" namespace=moby
+time="2026-12-01T19:07:26.696438961-05:00" level=info msg="ignoring event" container=0b7d1ffd8e0e6ed64103ccba4865ac516a46b57e98609f537bb8764067a6bfcd module=libcontainerd namespace=moby topic=/tasks/delete type="*events.TaskDelete"
+time="2026-12-01T19:07:26.711063504-05:00" level=warning msg="Failed to delete conntrack state for 172.17.0.2: invalid argument"

@@ -1,0 +1,29 @@
+# Planned Cargo workspace. None of these crates yet load or run a model.
+# They exist so the layout, ISA flags, and Docker rust target have a real tree
+# to copy; do not treat a successful `cargo check` as a working port.
+[workspace]
+resolver = "2"
+members = [
+    "crates/loader",
+    "crates/alloc",
+    "crates/runner",
+    "crates/kernel",
+    "crates/linux-runner",
+]
+default-members = [
+    "crates/loader",
+    "crates/alloc",
+    "crates/runner",
+    "crates/kernel",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+repository = "https://github.com/alesha-pro/llm.asm"
+description = "Scaffold for a no_std SSE2 reimplementation of the llm.asm mini OS (not functional)"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"

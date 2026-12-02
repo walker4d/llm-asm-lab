@@ -1,0 +1,2 @@
+# accel=tcg cpu=Westmere smp=4 ram=2G
+qemu-system-x86_64 -accel tcg\,thread=multi -cpu Westmere -m 2G -smp 4 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/westmere-4cpu.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 

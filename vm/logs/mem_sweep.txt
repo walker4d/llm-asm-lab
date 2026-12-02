@@ -1,0 +1,76 @@
+== -m 1G ctx=512 ::  RAM : 1023 MiB | Arena: 113 MiB | Boot: 153.48 ms| Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)|
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 677.88 ms (28.03 tok/s)
+[asm-llm-os] decode : 7 tok in 271.21 ms (22.12 tok/s, cores=2) ctx=28/512
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1G -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1G-ctx512.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 896M ctx=512 ::  RAM : 895 MiB | Arena: 113 MiB | Boot: 98.70 ms| Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)|
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 689.13 ms (27.57 tok/s)
+[asm-llm-os] decode : 7 tok in 268.74 ms (22.33 tok/s, cores=2) ctx=28/512
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 896M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-896M-ctx512.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 768M ctx=512 ::  RAM : 767 MiB | Arena: 113 MiB | Boot: 147.03 ms| Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)|
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 698.02 ms (27.22 tok/s)
+[asm-llm-os] decode : 7 tok in 268.89 ms (22.31 tok/s, cores=2) ctx=28/512
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 768M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-768M-ctx512.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 1280M ctx=512 ::  RAM : 1279 MiB | Arena: 113 MiB | Boot: 98.05 ms| Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)|
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 710.61 ms (26.74 tok/s)
+[asm-llm-os] decode : 7 tok in 267.02 ms (22.47 tok/s, cores=2) ctx=28/512
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1280M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1280M-ctx512.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 1536M ctx=512 ::  RAM : 1535 MiB | Arena: 113 MiB | Boot: 149.11 ms| Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=512)|
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 703.35 ms (27.01 tok/s)
+[asm-llm-os] decode : 7 tok in 273.57 ms (21.93 tok/s, cores=2) ctx=28/512
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1536M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1536M-ctx512.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 1G ctx=2048 :: 
+[FATAL] model_init failed (arena OOM or bad header)
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1G -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=2048\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1G-ctx2048.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 896M ctx=2048 :: 
+[FATAL] model_init failed (arena OOM or bad header)
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 896M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=2048\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-896M-ctx2048.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 768M ctx=2048 :: 
+[FATAL] model_init failed (arena OOM or bad header)
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 768M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=2048\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-768M-ctx2048.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 1280M ctx=2048 ::  RAM : 1279 MiB | Arena: 449 MiB | Boot: 531.66 ms| Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=2048)|
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 746.38 ms (25.46 tok/s)
+[asm-llm-os] decode : 7 tok in 271.35 ms (22.11 tok/s, cores=2) ctx=28/2048
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1280M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=2048\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1280M-ctx2048.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 1536M ctx=2048 ::  RAM : 1535 MiB | Arena: 449 MiB | Boot: 361.61 ms| Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=2048)|
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 716.97 ms (26.50 tok/s)
+[asm-llm-os] decode : 7 tok in 265.38 ms (22.61 tok/s, cores=2) ctx=28/2048
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1536M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=2048\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1536M-ctx2048.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 1G ctx=4096 :: 
+[FATAL] model_init failed (arena OOM or bad header)
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1G -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=4096\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1G-ctx4096.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 896M ctx=4096 :: 
+[FATAL] model_init failed (arena OOM or bad header)
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 896M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=4096\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-896M-ctx4096.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 768M ctx=4096 :: 
+[FATAL] model_init failed (arena OOM or bad header)
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 768M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=4096\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-768M-ctx4096.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 1280M ctx=4096 :: 
+[FATAL] model_init failed (arena OOM or bad header)
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1280M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=4096\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1280M-ctx4096.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't
+== -m 1536M ctx=4096 ::  RAM : 1535 MiB | Arena: 898 MiB | Boot: 1021.90 ms| Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x0032B000, 28L, ctx=4096)|
+The capital of Jamaica is Kingston.
+[asm-llm-os] prefill: 19 tok in 694.89 ms (27.34 tok/s)
+[asm-llm-os] decode : 7 tok in 282.88 ms (21.21 tok/s, cores=2) ctx=28/4096
+qemu-system-x86_64 -enable-kvm -cpu Nehalem -m 1536M -smp 2 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=32\ ctx=4096\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/mem-1536M-ctx4096.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
+qemu-system-x86_64: multiboot knows VBE. we don't

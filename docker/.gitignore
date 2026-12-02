@@ -1,0 +1,6 @@
+models/*.asmbin
+models/*.iso
+images/
+secrets/hf_token
+rust/target/
+**/*.elf

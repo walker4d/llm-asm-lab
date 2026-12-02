@@ -1,0 +1,2 @@
+# accel=tcg cpu=qemu64 smp=1 ram=2G
+qemu-system-x86_64 -accel tcg\,thread=multi -cpu qemu64 -m 2G -smp 1 -kernel /workspace/llm-asm-review/build-sse2/asm-llm-os.elf -initrd /workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin -append prompt=\"What\ is\ the\ capital\ of\ Jamaica\?\"\ max_tokens=16\ ctx=512\ think=0\ shutdown=1 -display none -no-reboot -serial file:logs/qemu64-1cpu.serial.log -monitor none -device isa-debug-exit\,iobase=0x501\,iosize=0x02 
