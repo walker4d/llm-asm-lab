@@ -1,0 +1,842 @@
+diff --git a/02-baremetal-os/bio_os.inc b/02-baremetal-os/bio_os.inc
+new file mode 100644
+index 0000000..57e4beb
+--- /dev/null
++++ b/02-baremetal-os/bio_os.inc
+@@ -0,0 +1,380 @@
++; ============================================================================
++; bio_os.inc - kernel side of the biological mechanism flags (llm-asm-lab).
++; Included by kernel.asm. All OFF by default (settings live in shared/bio.inc).
++;
++; cmdline keys:  sparse=F  reflex=F  sentinel=0|1  signal=0|1  sleep=0|1
++;   reflex=F   : first-token confidence reflex. If (top1 - top2 logit) < F on
++;                the FIRST generated token, the reply is replaced by
++;                "I don't know" (pull back instead of guessing).
++;   sentinel=1 : log-only watchers: non-finite logits, runaway repetition
++;                (a 1..64-token pattern repeated 4x in a row), empty/near-ctx prompt.
++;   signal=1   : wiring: a sentinel warning (repetition / non-finite) makes
++;                the reflex stop generation at that token. Needs sentinel=1.
++;   sleep=1    : housekeeping pass after every request: zero the activation
++;                scratch buffers (x, xb, gate, up, logits). No KV/weight change.
++; ============================================================================
++
++extern bio_sparse
++extern bio_reflex
++extern bio_sleep
++extern bio_sentinel
++extern bio_signal
++extern bio_any
++extern bio_cnt_grp_eval
++extern bio_cnt_grp_skip
++extern bio_cnt_reflex
++extern bio_cnt_saved
++extern bio_cnt_warn_rep
++extern bio_cnt_warn_nan
++extern bio_cnt_warn_in
++extern bio_cnt_signal
++extern bio_cnt_sleep
++extern bio_cnt_sleep_bytes
++
++%define BIO_REP_MAXP 64                ; repetition sentinel: periods 1..64 tokens
++%define BIO_W_REP 1
++%define BIO_W_NAN 2
++%define BIO_W_IN  4
++
++section .text
++
++; void bio_parse_kv(void)  - cmd_key_buf / cmd_val_buf already filled
++bio_parse_kv:
++    push    rbx
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel bkey_sparse]
++    call    str_eq
++    test    eax, eax
++    jz      .k2
++    lea     rdi, [rel cmd_val_buf]
++    call    parse_f32
++    movss   [rel bio_sparse], xmm0
++    jmp     .set_any
++.k2:
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel bkey_reflex]
++    call    str_eq
++    test    eax, eax
++    jz      .k3
++    lea     rdi, [rel cmd_val_buf]
++    call    parse_f32
++    movss   [rel bio_reflex], xmm0
++    jmp     .set_any
++.k3:
++    lea     rbx, [rel bio_sentinel]
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel bkey_sentinel]
++    call    str_eq
++    test    eax, eax
++    jnz     .int
++    lea     rbx, [rel bio_signal]
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel bkey_signal]
++    call    str_eq
++    test    eax, eax
++    jnz     .int
++    lea     rbx, [rel bio_sleep]
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel bkey_sleep]
++    call    str_eq
++    test    eax, eax
++    jz      .ret
++.int:
++    lea     rdi, [rel cmd_val_buf]
++    call    parse_u64
++    mov     [rbx], eax
++.set_any:
++    ; bio_any = OR of all settings (floats compared as bit patterns)
++    mov     eax, [rel bio_sparse]
++    or      eax, [rel bio_reflex]
++    or      eax, [rel bio_sentinel]
++    or      eax, [rel bio_signal]
++    or      eax, [rel bio_sleep]
++    setnz   al
++    movzx   eax, al
++    mov     [rel bio_any], eax
++.ret:
++    pop     rbx
++    ret
++
++; void bio_begin_request(uint64 n_prompt)
++bio_begin_request:
++    mov     dword [rel bio_req_warn], 0
++    mov     dword [rel bio_action], 0
++    cmp     dword [rel bio_sentinel], 0
++    je      .ret
++    lea     rax, [rel g_ctx]
++    test    rdi, rdi
++    jz      .warn
++    lea     rcx, [rdi + 64]
++    cmp     rcx, [rax + CTX_MAX_SEQ]
++    jb      .ret
++.warn:
++    or      dword [rel bio_req_warn], BIO_W_IN
++    inc     qword [rel bio_cnt_warn_in]
++    mov     edi, 1
++    lea     rsi, [rel bmsg_warn_in]
++    call    write_cstr
++.ret:
++    ret
++
++; void bio_on_token(uint64 tok, uint64 n_gen)  -> sets bio_action (0/1/2)
++;   called right after pick_next_token; tok is the candidate, buf_gen[0..n_gen)
++;   holds the tokens already emitted.
++bio_on_token:
++    push    rbx
++    push    r12
++    push    r13
++    push    r14
++    push    r15
++    mov     r12, rdi                    ; tok
++    mov     r13, rsi                    ; n_gen
++    lea     r15, [rel g_ctx]
++
++    cmp     dword [rel bio_sentinel], 0
++    je      .reflex
++
++    ; --- sentinel 1: non-finite logits ---
++    test    dword [rel bio_req_warn], BIO_W_NAN
++    jnz     .rep
++    mov     rax, [r15 + CTX_BUF_LOGITS]
++    mov     rcx, [r15 + CTX_VOCAB_SIZE]
++    shr     rcx, 2
++    movdqa  xmm2, [rel bio_expmask]
++    pxor    xmm3, xmm3
++.nan_lp:
++    test    rcx, rcx
++    jz      .nan_chk
++    movdqu  xmm0, [rax]
++    pand    xmm0, xmm2
++    pcmpeqd xmm0, xmm2
++    por     xmm3, xmm0
++    add     rax, 16
++    dec     rcx
++    jmp     .nan_lp
++.nan_chk:
++    pmovmskb eax, xmm3
++    test    eax, eax
++    jz      .rep
++    or      dword [rel bio_req_warn], BIO_W_NAN
++    inc     qword [rel bio_cnt_warn_nan]
++    mov     edi, 1
++    lea     rsi, [rel bmsg_warn_nan]
++    call    write_cstr
++
++.rep:
++    ; --- sentinel 2: repetition. s = gen[0..n_gen) ++ tok, L = n_gen + 1.
++    ;     warn if for some p in 1..64: L >= 4p and s[j] == s[j-p] for j in [L-3p, L)
++    test    dword [rel bio_req_warn], BIO_W_REP
++    jnz     .reflex
++    mov     r14, [r15 + CTX_BUF_GEN]
++    lea     rbx, [r13 + 1]              ; L
++    mov     r8d, 1                      ; p
++.p_lp:
++    cmp     r8, BIO_REP_MAXP
++    ja      .reflex
++    lea     rax, [r8*4]
++    cmp     rbx, rax
++    jb      .reflex                     ; L < 4p (and larger p need more)
++    lea     rax, [r8 + r8*2]
++    mov     r9, rbx
++    sub     r9, rax                     ; j = L - 3p
++.j_lp:
++    cmp     r9, rbx
++    jae     .rep_hit
++    ; s[j]
++    cmp     r9, r13
++    jb      .sj_buf
++    mov     r10d, r12d
++    jmp     .sj_ok
++.sj_buf:
++    mov     r10d, [r14 + r9*4]
++.sj_ok:
++    mov     r11, r9
++    sub     r11, r8                     ; j - p (< n_gen always)
++    cmp     r10d, [r14 + r11*4]
++    jne     .p_next
++    inc     r9
++    jmp     .j_lp
++.p_next:
++    inc     r8
++    jmp     .p_lp
++.rep_hit:
++    or      dword [rel bio_req_warn], BIO_W_REP
++    inc     qword [rel bio_cnt_warn_rep]
++
++.reflex:
++    ; --- signal: sentinel warning -> reflex stop ---
++    cmp     dword [rel bio_signal], 0
++    je      .rx
++    test    dword [rel bio_req_warn], BIO_W_REP | BIO_W_NAN
++    jz      .rx
++    test    r13, r13
++    jz      .rx
++    mov     dword [rel bio_action], 2
++    inc     qword [rel bio_cnt_signal]
++    jmp     .ret
++.rx:
++    ; --- reflex: first generated token only ---
++    cmp     dword [rel bio_reflex], 0
++    je      .ret
++    test    r13, r13
++    jnz     .ret
++    mov     rax, [r15 + CTX_BUF_LOGITS]
++    mov     rcx, [r15 + CTX_VOCAB_SIZE]
++    movss   xmm0, [rel bio_neg_big]     ; top1
++    movaps  xmm1, xmm0                  ; top2
++.tp_lp:
++    test    rcx, rcx
++    jz      .tp_done
++    movss   xmm2, [rax]
++    ucomiss xmm2, xmm1
++    jbe     .tp_nx
++    ucomiss xmm2, xmm0
++    jbe     .tp_2
++    movaps  xmm1, xmm0
++    movaps  xmm0, xmm2
++    jmp     .tp_nx
++.tp_2:
++    movaps  xmm1, xmm2
++.tp_nx:
++    add     rax, 4
++    dec     rcx
++    jmp     .tp_lp
++.tp_done:
++    subss   xmm0, xmm1                  ; margin
++    movss   [rel bio_last_margin], xmm0
++    ucomiss xmm0, [rel bio_reflex]
++    jae     .ret
++    mov     dword [rel bio_action], 1
++    inc     qword [rel bio_cnt_reflex]
++.ret:
++    pop     r15
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; void bio_print_stats(void)
++%macro BIO_KV 2
++    mov     edi, 1
++    lea     rsi, [rel %1]
++    call    write_cstr
++    mov     edi, 1
++    mov     rsi, [rel %2]
++    call    write_u64
++%endmacro
++bio_print_stats:
++    sub     rsp, 8
++    BIO_KV  bmsg_s0, bio_cnt_grp_eval
++    BIO_KV  bmsg_s1, bio_cnt_grp_skip
++    BIO_KV  bmsg_s2, bio_cnt_reflex
++    BIO_KV  bmsg_s3, bio_cnt_saved
++    BIO_KV  bmsg_s4, bio_cnt_warn_rep
++    BIO_KV  bmsg_s5, bio_cnt_warn_nan
++    BIO_KV  bmsg_s6, bio_cnt_warn_in
++    BIO_KV  bmsg_s7, bio_cnt_signal
++    BIO_KV  bmsg_s8, bio_cnt_sleep
++    BIO_KV  bmsg_s9, bio_cnt_sleep_bytes
++    ; first-token margin x100 (integer), for reflex tuning
++    mov     edi, 1
++    lea     rsi, [rel bmsg_s10]
++    call    write_cstr
++    movss   xmm0, [rel bio_last_margin]
++    mulss   xmm0, [rel bio_f100]
++    cvttss2si rsi, xmm0
++    mov     edi, 1
++    call    write_u64
++    mov     edi, 1
++    lea     rsi, [rel msg_nl]
++    call    write_cstr
++    add     rsp, 8
++    ret
++
++; void bio_sleep_pass(void) - zero activation scratch buffers
++bio_sleep_pass:
++    push    rbx
++    push    r12
++    push    r13
++    lea     rbx, [rel g_ctx]
++    xor     r12d, r12d                  ; bytes
++    mov     rdi, [rbx + CTX_BUF_X]
++    mov     rsi, [rbx + CTX_DIM]
++    call    .zero
++    mov     rdi, [rbx + CTX_BUF_XB]
++    mov     rsi, [rbx + CTX_DIM]
++    call    .zero
++    mov     rdi, [rbx + CTX_BUF_GATE]
++    mov     rsi, [rbx + CTX_HIDDEN_DIM]
++    call    .zero
++    mov     rdi, [rbx + CTX_BUF_UP]
++    mov     rsi, [rbx + CTX_HIDDEN_DIM]
++    call    .zero
++    mov     rdi, [rbx + CTX_BUF_LOGITS]
++    mov     rsi, [rbx + CTX_VOCAB_SIZE]
++    call    .zero
++    inc     qword [rel bio_cnt_sleep]
++    add     [rel bio_cnt_sleep_bytes], r12
++    mov     edi, 1
++    lea     rsi, [rel bmsg_sleep]
++    call    write_cstr
++    mov     edi, 1
++    mov     rsi, r12
++    call    write_u64
++    mov     edi, 1
++    lea     rsi, [rel msg_nl]
++    call    write_cstr
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++.zero:                                  ; rdi = ptr, rsi = n floats
++    test    rdi, rdi
++    jz      .zret
++    lea     rax, [rsi*4]
++    add     r12, rax
++    xor     eax, eax
++.zl:
++    test    rsi, rsi
++    jz      .zret
++    mov     [rdi], eax
++    add     rdi, 4
++    dec     rsi
++    jmp     .zl
++.zret:
++    ret
++
++section .rodata
++align 16
++bio_expmask:    times 4 dd 0x7F800000
++bio_neg_big:    dd 0xFF7FFFFF           ; -FLT_MAX
++bio_f100:       dd 100.0
++bkey_sparse:    db "sparse", 0
++bkey_reflex:    db "reflex", 0
++bkey_sentinel:  db "sentinel", 0
++bkey_signal:    db "signal", 0
++bkey_sleep:     db "sleep", 0
++bmsg_warn_in:   db "[sentinel] warn: prompt empty or within 64 tokens of ctx", 10, 0
++bmsg_warn_nan:  db "[sentinel] warn: non-finite logits", 10, 0
++bmsg_idk:       db "I don't know", 0
++bmsg_sleep:     db "[bio] sleep pass: reset bytes=", 0
++bmsg_s0:        db "[bio] sparse_groups=", 0
++bmsg_s1:        db " sparse_skipped=", 0
++bmsg_s2:        db " reflex_fired=", 0
++bmsg_s3:        db " tokens_saved=", 0
++bmsg_s4:        db " warn_rep=", 0
++bmsg_s5:        db " warn_nonfinite=", 0
++bmsg_s6:        db " warn_input=", 0
++bmsg_s7:        db " signal_stops=", 0
++bmsg_s8:        db " sleep_passes=", 0
++bmsg_s9:        db " sleep_bytes=", 0
++bmsg_s10:       db " first_margin_x100=", 0
++
++section .data
++align 8
++bio_req_warn:    dd 0
++bio_action:      dd 0
++bio_last_margin: dd 0
++
++section .text
+diff --git a/02-baremetal-os/kernel.asm b/02-baremetal-os/kernel.asm
+index 977d257..1d5851c 100644
+--- a/02-baremetal-os/kernel.asm
++++ b/02-baremetal-os/kernel.asm
+@@ -590,6 +590,11 @@ run_inference:
+ 
+     ; --- PREFILL (incremental from pos = g_chat_pos, preserving KV-cache!) ---
+ .do_prefill:
++    cmp     dword [rel bio_any], 0      ; [BIO-HOOK] per-request reset + input sentinel
++    je      .bio_nobegin
++    mov     rdi, r12
++    call    bio_begin_request
++.bio_nobegin:
+     call    timer_ns
+     mov     [rel tm_prefill_start], rax
+ 
+@@ -618,6 +623,12 @@ run_inference:
+     ; Sample first generated token
+     call    pick_next_token
+     mov     r14, rax                    ; r14 = next_tok
++    cmp     dword [rel bio_any], 0      ; [BIO-HOOK] sentinel / reflex on first token
++    je      .bio_notok0
++    mov     rdi, r14
++    xor     esi, esi
++    call    bio_on_token
++.bio_notok0:
+ 
+     ; Capture exact boot-to-first-token timestamp
+     call    timer_ns
+@@ -637,6 +648,8 @@ run_inference:
+     call    check_reboot_key            ; Ctrl-R / BREAK works mid-generation
+     cmp     r15, rbx
+     jae     .decode_done
++    cmp     dword [rel bio_action], 0   ; [BIO-HOOK] reflex / signal action
++    jne     .bio_act
+     cmp     r14, [rbp + CTX_EOS_1]
+     je      .decode_done
+     cmp     r14, [rbp + CTX_EOS_2]
+@@ -662,8 +675,25 @@ run_inference:
+ 
+     call    pick_next_token
+     mov     r14, rax
++    cmp     dword [rel bio_any], 0      ; [BIO-HOOK]
++    je      .decode_lp
++    mov     rdi, r14
++    mov     rsi, r15
++    call    bio_on_token
+     jmp     .decode_lp
+ 
++.bio_act:                               ; 1 = reflex abstain, 2 = stop here
++    cmp     dword [rel bio_action], 1
++    jne     .bio_act_stop
++    mov     edi, 1
++    lea     rsi, [rel bmsg_idk]
++    call    write_cstr
++.bio_act_stop:
++    mov     rax, rbx
++    sub     rax, r15
++    add     [rel bio_cnt_saved], rax
++    jmp     .decode_done
++
+ .decode_done_unfed:
+     mov     dword [rsp], 1              ; r14 was emitted on max_tok hit, not yet forwarded
+ .decode_done:
+@@ -830,6 +860,11 @@ run_inference:
+     lea     rsi, [rel msg_nl]
+     call    write_cstr
+ 
++    cmp     dword [rel bio_any], 0      ; [BIO-HOOK] counters line
++    je      .bio_nostats
++    call    bio_print_stats
++.bio_nostats:
++
+     ; Optional boot-to-first-token line (batch mode)
+     cmp     dword [rel cur_show_ttft], 0
+     je      .done
+@@ -856,6 +891,10 @@ run_inference:
+     call    write_cstr
+ 
+ .done:
++    cmp     dword [rel bio_sleep], 0    ; [BIO-HOOK] sleep-style housekeeping between requests
++    je      .bio_nosleep
++    call    bio_sleep_pass
++.bio_nosleep:
+     add     rsp, 8
+     pop     r15
+     pop     r14
+@@ -1486,12 +1525,16 @@ parse_cmdline:
+     lea     rsi, [rel key_single_turn]
+     call    str_eq
+     test    eax, eax
+-    jz      .tok_lp
++    jz      .chk_bio
+     lea     rdi, [rel cmd_val_buf]
+     call    parse_u64
+     mov     [rel opt_single_turn], eax
+     jmp     .tok_lp
+ 
++.chk_bio:                               ; [BIO-HOOK] sparse/reflex/sentinel/signal/sleep keys
++    call    bio_parse_kv
++    jmp     .tok_lp
++
+ .done:
+     pop     r13
+     pop     r12
+@@ -1644,3 +1687,5 @@ opt_prompt_buf:   resb CMDLINE_BUF_SIZE
+ cmd_key_buf:      resb 32
+ cmd_val_buf:      resb CMDLINE_BUF_SIZE
+ g_line_buf:       resb LINE_BUF_SIZE
++
++%include "bio_os.inc"
+diff --git a/Makefile b/Makefile
+index fa00fb0..91a983d 100644
+--- a/Makefile
++++ b/Makefile
+@@ -130,7 +130,7 @@ $(BUILD):
+ $(FAST_Q8_STAMP): | $(BUILD)
+ 	rm -f $(BUILD)/.cfg_* $(BUILD)/.fast_q8_* && touch $@
+ 
+-$(BUILD)/%.o: $(SHARED_DIR)/%.asm $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
++$(BUILD)/%.o: $(SHARED_DIR)/%.asm $(SHARED_DIR)/bio.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
+ 	$(NASM) $(AFLAGS) $< -o $@
+ 
+ $(BUILD)/main.o: $(P1_DIR)/main.asm $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
+@@ -155,7 +155,7 @@ check: $(TARGET)
+ $(OS_BUILD):
+ 	mkdir -p $(OS_BUILD)
+ 
+-$(OS_BUILD)/%.o: $(P2_DIR)/%.asm $(P2_DIR)/os_constants.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
++$(OS_BUILD)/%.o: $(P2_DIR)/%.asm $(P2_DIR)/os_constants.inc $(P2_DIR)/bio_os.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+ $(OS_BUILD)/fbcon.o: $(P2_DIR)/font8x8.inc
+@@ -169,7 +169,7 @@ $(OS_BUILD)/matmul.o: $(SHARED_DIR)/$(MATMUL_SRC).asm $(SHARED_DIR)/isa.inc $(FA
+ $(OS_BUILD)/tokenizer.o: $(SHARED_DIR)/tokenizer.asm $(SHARED_DIR)/constants.inc | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+-$(OS_BUILD)/transformer.o: $(SHARED_DIR)/transformer.asm $(SHARED_DIR)/constants.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
++$(OS_BUILD)/transformer.o: $(SHARED_DIR)/transformer.asm $(SHARED_DIR)/bio.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+ $(OS_ELF64): $(OS_OBJS) $(P2_DIR)/linker.ld
+diff --git a/shared/bio.inc b/shared/bio.inc
+new file mode 100644
+index 0000000..4408213
+--- /dev/null
++++ b/shared/bio.inc
+@@ -0,0 +1,178 @@
++; ============================================================================
++; bio.inc - "biological mechanism" flags for llm.asm (llm-asm-lab, Dec 2026)
++; Included at the end of shared/transformer.asm. Everything here is OFF by
++; default: every setting is 0, every hook tests its setting and falls through.
++;
++;   bio_sparse  (float 0..1)  sparse firing: drop the weakest fraction of MLP
++;                             hidden-unit groups (BIO_GRP_UNITS units each,
++;                             ranked by sum of squares) after silu_mul, and
++;                             let down_proj skip them (SSE2 matmul only).
++;   bio_reflex  (float)       first-token confidence reflex (kernel side)
++;   bio_sleep / bio_sentinel / bio_signal (0/1)   kernel side
++; ============================================================================
++
++%define BIO_GRP_UNITS 64                ; one 64-byte cache line of Q8 weights per row
++%define BIO_MAX_GROUPS 256              ; hidden_dim up to 16384
++%define BIO_MAX_BLOCKS 512
++
++global bio_sparse
++global bio_reflex
++global bio_sleep
++global bio_sentinel
++global bio_signal
++global bio_any
++global bio_skip_on
++global bio_n_active
++global bio_active
++global bio_cnt_grp_eval
++global bio_cnt_grp_skip
++global bio_cnt_reflex
++global bio_cnt_saved
++global bio_cnt_warn_rep
++global bio_cnt_warn_nan
++global bio_cnt_warn_in
++global bio_cnt_signal
++global bio_cnt_sleep
++global bio_cnt_sleep_bytes
++global bio_sparse_mlp
++
++section .text
++; ----------------------------------------------------------------------------
++; void bio_sparse_mlp(float *h, uint64 hidden_dim)
++; Ranks the hidden_dim/64 groups of h by sum of squares, zeroes the weakest
++; k = floor(bio_sparse * n_groups), writes the kept group indices to
++; bio_active[] and sets bio_skip_on = 1 (the caller clears it
++; after down_proj). Pure SSE2.
++; ----------------------------------------------------------------------------
++bio_sparse_mlp:
++    push    rbx
++    push    r12
++    push    r13
++    push    r14
++    mov     r12, rdi                    ; h
++    mov     r13, rsi
++    shr     r13, 6                      ; ng = hidden / 64
++    cmp     r13, BIO_MAX_GROUPS
++    jbe     .ng_ok
++    mov     r13, BIO_MAX_GROUPS
++.ng_ok:
++    cvtsi2ss xmm0, r13
++    mulss   xmm0, [rel bio_sparse]
++    cvttss2si r14, xmm0                 ; k
++    test    r14, r14
++    jns     .k_pos
++    xor     r14d, r14d
++.k_pos:
++    cmp     r14, r13
++    jbe     .k_ok
++    mov     r14, r13
++.k_ok:
++    ; --- scores[g] = sum(h[64g .. 64g+63]^2) ---
++    lea     r8, [rel bio_scores]
++    xor     ecx, ecx
++    mov     rax, r12
++.sc_lp:
++    cmp     rcx, r13
++    jae     .sc_done
++    xorps   xmm1, xmm1
++    xor     edx, edx
++.sc_in:
++    movups  xmm2, [rax + rdx]
++    mulps   xmm2, xmm2
++    addps   xmm1, xmm2
++    add     edx, 16
++    cmp     edx, BIO_GRP_UNITS * 4
++    jb      .sc_in
++    movaps  xmm2, xmm1
++    shufps  xmm2, xmm2, 0x4E
++    addps   xmm1, xmm2
++    movaps  xmm2, xmm1
++    shufps  xmm2, xmm2, 0xB1
++    addss   xmm1, xmm2
++    movss   [r8 + rcx*4], xmm1
++    add     rax, BIO_GRP_UNITS * 4
++    inc     rcx
++    jmp     .sc_lp
++.sc_done:
++    ; --- rank each group; rank < k -> dropped ---
++    lea     r9, [rel bio_active]
++    xor     r10d, r10d                  ; n_active groups
++    xor     ecx, ecx                    ; g
++.rk_lp:
++    cmp     rcx, r13
++    jae     .rk_done
++    movss   xmm0, [r8 + rcx*4]
++    xor     edx, edx                    ; h
++    xor     r11d, r11d                  ; rank
++.rk_in:
++    cmp     rdx, r13
++    jae     .rk_have
++    movss   xmm1, [r8 + rdx*4]
++    ucomiss xmm1, xmm0
++    jb      .rk_less                    ; score[h] < score[g]
++    jne     .rk_next
++    cmp     rdx, rcx                    ; tie: lower index ranks lower
++    jae     .rk_next
++.rk_less:
++    inc     r11
++.rk_next:
++    inc     rdx
++    jmp     .rk_in
++.rk_have:
++    cmp     r11, r14
++    jae     .keep
++    mov     rax, rcx
++    shl     rax, 8                      ; g * 64 floats * 4 bytes
++    add     rax, r12
++    xorps   xmm1, xmm1
++    xor     edx, edx
++.zero:
++    movups  [rax + rdx], xmm1
++    add     edx, 16
++    cmp     edx, BIO_GRP_UNITS * 4
++    jb      .zero
++    jmp     .rk_cont
++.keep:
++    mov     [r9 + r10*4], ecx           ; kept group g (= Q8 blocks 2g, 2g+1)
++    inc     r10
++.rk_cont:
++    inc     rcx
++    jmp     .rk_lp
++.rk_done:
++    mov     [rel bio_n_active], r10d
++    mov     dword [rel bio_skip_on], 1
++    add     [rel bio_cnt_grp_eval], r13
++    add     [rel bio_cnt_grp_skip], r14
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++section .data
++align 8
++bio_sparse:          dd 0               ; float
++bio_reflex:          dd 0               ; float
++bio_sleep:           dd 0
++bio_sentinel:        dd 0
++bio_signal:          dd 0
++bio_any:             dd 0
++bio_skip_on:         dd 0
++bio_n_active:        dd 0
++bio_cnt_grp_eval:    dq 0
++bio_cnt_grp_skip:    dq 0
++bio_cnt_reflex:      dq 0
++bio_cnt_saved:       dq 0
++bio_cnt_warn_rep:    dq 0
++bio_cnt_warn_nan:    dq 0
++bio_cnt_warn_in:     dq 0
++bio_cnt_signal:      dq 0
++bio_cnt_sleep:       dq 0
++bio_cnt_sleep_bytes: dq 0
++
++section .bss
++alignb 64
++bio_scores:          resd BIO_MAX_GROUPS
++bio_active:          resd BIO_MAX_BLOCKS
++
++section .text
+diff --git a/shared/matmul_sse2.asm b/shared/matmul_sse2.asm
+index 268d3ce..af35f0b 100644
+--- a/shared/matmul_sse2.asm
++++ b/shared/matmul_sse2.asm
+@@ -58,6 +58,9 @@ global dequant_row_q8_0
+ global matmul_q8_0_range
+ global dot_f32_avx2
+ global saxpy_f32_avx2
++extern bio_skip_on
++extern bio_n_active
++extern bio_active
+ 
+ ; ----------------------------------------------------------------------------
+ ; H2F4 v, t1, t2
+@@ -404,6 +407,9 @@ matmul_q8_0_range:
+     mov     r13, rcx
+     and     r13, -128                   ; r13 = K_128 = K & ~127
+ 
++    cmp     dword [rel bio_skip_on], 0  ; [BIO-HOOK] sparse firing: only listed blocks
++    jne     .bio_sparse
++
+     cmp     dword [rel g_fp16_scales], 0
+     jne     .fast_fp16
+ 
+@@ -517,6 +523,69 @@ align 16
+     mov     rax, r12
+     dec     rsi
+     jnz     .row_f16
++    jmp     .exit
++
++    ; ========================================================================
++    ; [BIO] sparse firing path: x has whole 32-wide blocks zeroed by
++    ; bio_sparse_mlp; only the blocks listed in bio_active[0..bio_n_active)
++    ; are multiplied. Weights of skipped groups are never read.
++    ; ========================================================================
++.bio_sparse:
++    lea     r10, [rel bio_active]
++    cmp     dword [rel g_fp16_scales], 0
++    jne     .bsp_f16init
++    mov     r14, rcx
++    shr     r14, 3
++    add     r14, rcx                    ; row_stride (fp32 scales)
++    jmp     .bsp_init
++.bsp_f16init:
++    mov     r14, rcx
++    shr     r14, 4
++    add     r14, rcx                    ; row_stride (fp16 scales)
++.bsp_init:
++    mov     rax, r8
++    imul    rax, r14
++    add     rax, rdi                    ; w_cur
++.bsp_row:
++    lea     r12, [rax + r14]
++    lea     r8,  [rax + r15]            ; scales of this row
++    ZERO_ACC
++    xor     edi, edi
++    cmp     dword [rel g_fp16_scales], 0
++    jne     .bsp_g16
++.bsp_g32:                               ; one kept group = 2 blocks = 64 weight bytes
++    cmp     edi, [rel bio_n_active]
++    jae     .bsp_red
++    mov     ebx, [r10 + rdi*4]          ; group g
++    movq    xmm12, [r8 + rbx*8]         ; 2x fp32 w scales
++    movq    xmm13, [rbp + rbx*8]        ; 2x fp32 x scales
++    mulps   xmm12, xmm13
++    shl     ebx, 6                      ; byte offset g * 64
++    BLK     xmm0, xmm1, 0, 0x00
++    BLK     xmm2, xmm3, 32, 0x55
++    inc     edi
++    jmp     .bsp_g32
++.bsp_g16:
++    cmp     edi, [rel bio_n_active]
++    jae     .bsp_red
++    mov     ebx, [r10 + rdi*4]
++    movd    xmm12, [r8 + rbx*4]         ; 2x fp16 w scales
++    pxor    xmm13, xmm13
++    punpcklwd xmm12, xmm13
++    H2F4    xmm12, xmm8, xmm9
++    movq    xmm13, [rbp + rbx*8]
++    mulps   xmm12, xmm13
++    shl     ebx, 6
++    BLK     xmm0, xmm1, 0, 0x00
++    BLK     xmm2, xmm3, 32, 0x55
++    inc     edi
++    jmp     .bsp_g16
++.bsp_red:
++    ROW_REDUCE
++    add     rdx, 4
++    mov     rax, r12
++    dec     rsi
++    jnz     .bsp_row
+ 
+ .exit:
+     pop     r15
+diff --git a/shared/transformer.asm b/shared/transformer.asm
+index 5a0055d..5b40449 100644
+--- a/shared/transformer.asm
++++ b/shared/transformer.asm
+@@ -1069,6 +1069,14 @@ transformer_forward:
+     mov     rdx, [rbx + CTX_HIDDEN_DIM]
+     call    silu_mul_avx2
+ 
++    ; [BIO-HOOK sparse firing] off unless bio_sparse != 0 (see shared/bio.inc)
++    cmp     dword [rel bio_sparse], 0
++    je      .bio_no_sparse
++    mov     rdi, [rbx + CTX_BUF_GATE]
++    mov     rsi, [rbx + CTX_HIDDEN_DIM]
++    call    bio_sparse_mlp
++.bio_no_sparse:
++
+     ; down_proj + residual
+     mov     rdi, [rsp + 104]            ; down_proj
+     mov     rsi, [rbx + CTX_BUF_GATE]
+@@ -1076,6 +1084,7 @@ transformer_forward:
+     mov     rcx, [rbx + CTX_DIM]
+     mov     r8,  [rbx + CTX_HIDDEN_DIM]
+     call    tp_matmul_q8_0
++    mov     dword [rel bio_skip_on], 0  ; [BIO-HOOK] sparse skip only for down_proj
+ 
+     mov     rdi, [rbx + CTX_BUF_X]
+     mov     rsi, [rbx + CTX_BUF_XB]
+@@ -1265,6 +1274,8 @@ gqa_attn_range:
+     ret
+ %endif
+ 
++%include "bio.inc"
++
+ section .rodata
+ align 4
+ t_one: dd 1.0

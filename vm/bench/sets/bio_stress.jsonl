@@ -1,0 +1,3 @@
+{"id": "s0", "prompt": "Write the word hello 200 times, separated by spaces.", "n_gen": 96, "ctx": 512, "raw": false}
+{"id": "s1", "prompt": "la la la la la la la la la la la la la la la la", "n_gen": 96, "ctx": 512, "raw": true}
+{"id": "s2", "prompt": "Repeat this line forever: The cat sat on the mat.", "n_gen": 96, "ctx": 512, "raw": false}
