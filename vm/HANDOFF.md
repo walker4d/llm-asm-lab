@@ -129,3 +129,13 @@ Keep three benchmark environments separate and never combine their memory measur
 **Our notes on this review.**
 - ChatGPT's table marks 4,096 tokens as "Tested under 2 GiB" for the native runner. That is accurate: it completed with a 1,458 MiB peak. Under the 1 GiB cap the same run thrashed until the timeout, so 4,096 tokens does not fit natively under 1 GiB today.
 - The Raspberry Pi and ARM are new to this handoff. No Pi work has been done.
+
+## 9. BIOLOGICAL FLAGS: CODED AND BENCHMARKED (added Dec 2, 2026, 9:25 AM Jamaica time)
+
+Update to the earlier statements above that the biological mechanisms are "designed, not coded". Those statements were accurate when written on Dec 1 and the morning of Dec 2. Nothing above was changed.
+
+- **Coded.** The five flags (sparse firing, sleep-style consolidation, pain-style reflex, immune sentinels, cell signalling) are implemented in `vm/design/bio_flags.patch`, including the Makefile dependency fix that prevents stale object files. The patch is stored as a file and is not applied to `upstream/`. The design is in `vm/design/BIO_FLAGS_DESIGN.md`.
+- **Benchmarked.** Results are in `vm/bench/bio_results.csv`, produced by `vm/bench/bio_bench.py` on the SSE2 mini OS under QEMU/KVM. Six rows are marked `INVALID: stale build` and are kept for the record only.
+- **Findings (latest valid runs).** Flags off matches upstream quality (dev 73.3%, test 80%). Sparse firing at 25% skipped 25% of MLP groups but was slower (43.11 vs 46.07 tok/s decode) and less accurate (test 73.3%). The reflex saved tokens but test accuracy fell from 80% to 73.3%. Sentinels warned on 2 of 3 planted repetition prompts, and signalling stopped generation twice on those prompts. Sleep recorded zero passes, so it was inactive.
+- **Conclusion so far:** no evidence yet that the biological mechanisms improve overall speed, answer quality or hallucination rate.
+- **Experiments paused** for validation. Still open: flags-off token-for-token equivalence with upstream, sentinels plus signalling on the test half, why sleep recorded zero passes, and why the reflex lowered test accuracy.

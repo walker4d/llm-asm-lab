@@ -42,3 +42,11 @@
 19. tiny corp. *tinygrad* (checked; no published Qwen3-0.6B CPU figures found). https://github.com/tinygrad/tinygrad
 
 Note: LiteLLM was not referenced during this project, so it is not listed.
+
+## Update: Dec 2, 2026, 9:25 AM Jamaica time
+
+Phase 3 (biological mechanisms) has moved on since the table above was written. The table is unchanged.
+
+- **Phase 3: coded and benchmarked.** The five flags are implemented in `vm/design/bio_flags.patch` (stored, not applied to `upstream/`). Benchmark results are in `vm/bench/bio_results.csv`.
+- **Result so far:** no evidence yet that the mechanisms improve overall speed, answer quality or hallucination rate compared with upstream. Sleep never activated (`sleep_passes=0`).
+- **Status:** experiments paused for validation. The flags-off token equivalence check with upstream is still open.
