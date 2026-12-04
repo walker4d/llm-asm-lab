@@ -1,6 +1,6 @@
 # llm-asm-lab
 
-Brian Walker's experiment built on top of [alesha-pro/llm.asm](https://github.com/alesha-pro/llm.asm) (MIT, commit 31ec3af). This is a separate repository; nothing here is pushed to the upstream project. The upstream MIT license and attribution are kept in `upstream/LICENSE`.
+experiment built on top of [alesha-pro/llm.asm](https://github.com/alesha-pro/llm.asm) (MIT, commit 31ec3af). This is a separate repository; nothing here is pushed to the upstream project. The upstream MIT license and attribution are kept in `upstream/LICENSE`.
 
 ## What this project set out to do
 
