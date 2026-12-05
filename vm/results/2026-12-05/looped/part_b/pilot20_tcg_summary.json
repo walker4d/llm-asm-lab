@@ -1,0 +1,73 @@
+{
+ "label": "VALID for quality, wall time, and guest arena; decode/prefill tok/s are TCG (KVM broken) and share the box with the router TCG pilot",
+ "accel": "TCG",
+ "guest": "SSE2 kernel llm-asm-loop build-loop, -cpu Nehalem -m 1G -smp 2",
+ "repeats": 1,
+ "n_questions": 20,
+ "set": "heldout_dev",
+ "kernel": "/workspace/llm-asm-loop/build-loop/asm-llm-os.elf",
+ "make": "make BUILD=build-loop SSE2=1 os",
+ "note": "Naive looping (no trained adapter). Expect quality to hold or drop, not rise like Titus's trained mixer.",
+ "configs": {
+  "control": {
+   "n": 20,
+   "acc": "11/15",
+   "answerable_accuracy": 0.7333,
+   "halluc_rate": 0.05,
+   "trap_decline": "5/5",
+   "false_refusal": "3/15",
+   "avg_gen_tokens": 16,
+   "wall_s_mean": 83.84,
+   "wall_s_median": 82.05,
+   "decode_tps_median_TCG": 1.04,
+   "prefill_tps_median_TCG": 1.42,
+   "arena_mib": 113,
+   "loop": {
+    "T": 0,
+    "start": null,
+    "end": null,
+    "kv_layers": null
+   }
+  },
+  "loop_t2": {
+   "n": 20,
+   "acc": "12/15",
+   "answerable_accuracy": 0.8,
+   "halluc_rate": 0.2,
+   "trap_decline": "4/5",
+   "false_refusal": "0/15",
+   "avg_gen_tokens": 16,
+   "wall_s_mean": 1128.96,
+   "wall_s_median": 109.25,
+   "decode_tps_median_TCG": 0.84,
+   "prefill_tps_median_TCG": 1.055,
+   "arena_mib": 149,
+   "loop": {
+    "T": 2,
+    "start": 9,
+    "end": 18,
+    "kv_layers": 37
+   }
+  },
+  "loop_t3": {
+   "n": 20,
+   "acc": "8/15",
+   "answerable_accuracy": 0.5333,
+   "halluc_rate": 0.5,
+   "trap_decline": "2/5",
+   "false_refusal": "0/15",
+   "avg_gen_tokens": 16,
+   "wall_s_mean": 612.04,
+   "wall_s_median": 149.99,
+   "decode_tps_median_TCG": 0.655,
+   "prefill_tps_median_TCG": 0.81,
+   "arena_mib": 185,
+   "loop": {
+    "T": 3,
+    "start": 9,
+    "end": 18,
+    "kv_layers": 46
+   }
+  }
+ }
+}

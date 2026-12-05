@@ -22,7 +22,8 @@ Success is judged by measured evidence: speed, memory, answer quality and reprod
 | `upstream/` | Unmodified upstream llm.asm source at commit 31ec3af (license, build system, scripts). |
 | `build-sse2/` | Built SSE2 (no-AVX) mini OS kernel, `asm-llm-os.elf`. |
 | `vm/` | QEMU/KVM harness (`run_vm.sh`, `vm.conf`, memory sweeps), benchmark harness and results (`bench/`), logs, and the project handoff and phase tracker (`HANDOFF.md`, `PHASE_TRACKER.md`). |
-| `vm/design/` | `BIO_FLAGS_DESIGN.md` (design of the five biological flags) and `bio_flags.patch` (the code that implements them). |
+| `vm/design/` | `BIO_FLAGS_DESIGN.md` and `bio_flags.patch` (five biological flags, off by default); `router_flag.patch` and `ROUTER.md` (question-type router, on by default once the patch is applied; `router=0` disables it). |
+| `vm/results/` | Dated lab results, including the Dec 5, 2026 TCG router and loop pilots and the Qwen4 reasoning summary. |
 | `docker/` | Dockerfile (assembly and Rust targets), docker-compose files, entrypoint, Rust scaffold and build logs. |
 | `models/` | Empty. The 614 MB model file is not stored in git (GitHub's limit is 100 MB per file). |
 
@@ -62,6 +63,22 @@ git apply --stat ../vm/design/bio_flags.patch
 git apply ../vm/design/bio_flags.patch
 ```
 
+
+## Question-type router
+
+The router is implemented in `vm/design/router_flag.patch` and is described in `vm/design/ROUTER.md`. Like the biological flags, the patch is stored as a file and is **not applied** to `upstream/`. Apply it to a copy of `upstream/` **after** `bio_flags.patch`:
+
+```
+cd upstream
+git apply ../vm/design/bio_flags.patch
+git apply ../vm/design/router_flag.patch
+make BUILD=build-sse2 SSE2=1 os
+```
+
+Once that patch is applied, the router is **on by default**. Pass `router=0` on the mini OS command line to disable it. The five biological flags and naive layer looping stay off unless their own keys are set.
+
+On the Dec 5, 2026 TCG pilot of 40 questions, the router kept the same accuracy as the control (23/30) with shorter answers (8.7 vs 16 tokens) and a slightly quicker median wall time (76.9 s vs 87.4 s). Those wall times are TCG and are not comparable to earlier KVM numbers. Results are in `vm/results/2026-12-05/`. Adding the biological flags on top of the router lowered accuracy and raised false refusals, so those flags stay off.
+
 ## Benchmark results for the biological flags
 
 Results are in `vm/bench/bio_results.csv`. The benchmark script is `vm/bench/bio_bench.py`, and the planted repetition prompts are in `vm/bench/sets/bio_stress.jsonl`. All rows are from the SSE2 mini OS in QEMU/KVM (`-cpu Nehalem -smp 4 -m 1G`).
@@ -91,12 +108,14 @@ Latest valid results (rebuilt `_v3` build, and the earlier single-flag runs):
 
 ## Status in brief
 
-- SSE2 no-AVX mini OS builds and boots in QEMU; KVM gives about 46 tok/s decode.
+- SSE2 no-AVX mini OS builds and boots in QEMU. KVM previously gave about 46 tok/s decode, but KVM has been unusable on the lab box since a Dec 4, 2026 machine replacement; later VM numbers are TCG and not comparable.
 - Native runner: 512 and 2,048-token contexts fit under a 1 GiB cap (2,048 peaks at 870.5 MiB); 4,096 does not.
 - VM guest: only 512 tokens fits in 1 GiB; 2,048 needs 1,280 MiB and 4,096 about 1,520 MiB.
-- 40-question pilot: 76.67% accuracy, 7.5% hallucination.
-- Biological mechanisms: coded in `vm/design/bio_flags.patch` and benchmarked (see above). Experiments are paused for validation.
+- 40-question pilot (earlier KVM): 76.67% accuracy, 7.5% hallucination. Dec 5 TCG control matched 23/30 and 7.5%.
+- Question-type router: coded in `vm/design/router_flag.patch` and locked in as the default (`router=0` disables it). Same TCG accuracy as control, shorter answers.
+- Biological mechanisms: coded in `vm/design/bio_flags.patch` and benchmarked (see above). They stay off by default. Experiments remain paused for validation.
+- Naive layer looping was measured without a trained adapter and stays off (T=2 raised hallucinations; T=3 broke quality).
 - Still open: the flags-off token-for-token equivalence check, a sentinels-plus-signalling run on the test half, why sleep recorded zero passes, and why the reflex lowered test accuracy.
-- Not done yet: INT8 KV cache (stub only), Rust build (needs a C compiler in the image), full 250-question evaluation.
+- Not done yet: restore KVM, INT8 KV cache (stub only), Rust build (needs a C compiler in the image), full 250-question evaluation, optional 0.6B loop-adapter training.
 
 See `vm/HANDOFF.md` for details.

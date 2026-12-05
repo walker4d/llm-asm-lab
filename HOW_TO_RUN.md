@@ -9,7 +9,7 @@ Both ways boot the same small operating system, the SSE2 mini OS, inside QEMU. Y
 
 GitHub stores the code. It does not run the model. You run it on your PC.
 
-The five biological flags are stored in `vm/design/bio_flags.patch` and are **not applied**. A normal run is the original engine, with every flag off.
+The five biological flags are stored in `vm/design/bio_flags.patch` and are **not applied**. The question-type router is stored in `vm/design/router_flag.patch` and is also **not applied** to `upstream/`. A normal run of the repo kernel is the original engine, with every flag off. If you apply both patches to a copy, the router is on by default (`router=0` turns it off) and the biological flags stay off.
 
 ---
 

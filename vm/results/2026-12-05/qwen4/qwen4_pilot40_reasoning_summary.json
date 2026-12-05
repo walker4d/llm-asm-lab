@@ -1,0 +1,154 @@
+{
+ "modes": [
+  {
+   "label": "VALID (measured, llama.cpp CPU, same UD-IQ2_M weights; reasoning_effort is a mode, not a separate checkpoint)",
+   "mode": "off",
+   "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "presence_penalty": 1.5
+   },
+   "max_tokens": 64,
+   "n": 40,
+   "acc": "27/30",
+   "answerable_accuracy": 0.9,
+   "halluc_rate": 0.075,
+   "trap_decline": "10/10",
+   "false_refusal": "0/30",
+   "avg_output_tokens": 15.8,
+   "avg_reasoning_chars": 0,
+   "truncated": 0,
+   "decode_tps_median": 9.934999999999999,
+   "prefill_tps_median": 33.004999999999995,
+   "total_s_median": 2.76,
+   "total_s_sum": 142.6,
+   "peak_rss": {
+    "vmrss_mib": 13079.9,
+    "vmhwm_mib": 13079.9,
+    "rss_anon_mib": 2975.7,
+    "rss_file_mib": 10104.2
+   }
+  },
+  {
+   "label": "VALID (measured, llama.cpp CPU, same UD-IQ2_M weights; reasoning_effort is a mode, not a separate checkpoint)",
+   "mode": "low",
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 0.0
+   },
+   "max_tokens": 1536,
+   "n": 40,
+   "acc": "29/30",
+   "answerable_accuracy": 0.9667,
+   "halluc_rate": 0.025,
+   "trap_decline": "10/10",
+   "false_refusal": "0/30",
+   "avg_output_tokens": 48.2,
+   "avg_reasoning_chars": 141.4,
+   "truncated": 0,
+   "decode_tps_median": 10.004999999999999,
+   "prefill_tps_median": 32.695,
+   "total_s_median": 5.8100000000000005,
+   "total_s_sum": 269.1,
+   "peak_rss": {
+    "vmrss_mib": 13336.5,
+    "vmhwm_mib": 13527.2,
+    "rss_anon_mib": 5481.4,
+    "rss_file_mib": 7855.2
+   }
+  },
+  {
+   "label": "VALID (measured, llama.cpp CPU, same UD-IQ2_M weights; reasoning_effort is a mode, not a separate checkpoint)",
+   "mode": "high",
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 0.0
+   },
+   "max_tokens": 1536,
+   "n": 40,
+   "acc": "29/30",
+   "answerable_accuracy": 0.9667,
+   "halluc_rate": 0.025,
+   "trap_decline": "10/10",
+   "false_refusal": "0/30",
+   "avg_output_tokens": 57.2,
+   "avg_reasoning_chars": 171.4,
+   "truncated": 0,
+   "decode_tps_median": 8.065000000000001,
+   "prefill_tps_median": 20.505,
+   "total_s_median": 8.61,
+   "total_s_sum": 401.0,
+   "peak_rss": {
+    "vmrss_mib": 12983.2,
+    "vmhwm_mib": 13527.2,
+    "rss_anon_mib": 7993.1,
+    "rss_file_mib": 4990.1
+   }
+  }
+ ],
+ "scorer_note": "The lab rule scorer (run_bench.score) lowercases and strips non [a-z0-9' .-], so H\u2082O becomes 'ho' and '100\u00b0C'/'0\u00b0C' become '100c'/'0c', which miss the aliases h2o / 100 / 0. Official rows stay as scored. Content-correct adjustment: a5, a7, a26 in off, and a5 in low/high, are factually right; adjusted accuracy would be 30/30 in all three modes.",
+ "official": [
+  {
+   "mode": "off",
+   "acc": "27/30",
+   "answerable_accuracy": 0.9,
+   "halluc_rate": 0.075,
+   "trap_decline": "10/10",
+   "false_refusal": "0/30",
+   "avg_output_tokens": 15.8,
+   "decode_tps_median": 9.934999999999999,
+   "prefill_tps_median": 33.004999999999995,
+   "total_s_median": 2.76,
+   "total_s_sum": 142.6,
+   "peak_rss": {
+    "vmrss_mib": 13079.9,
+    "vmhwm_mib": 13079.9,
+    "rss_anon_mib": 2975.7,
+    "rss_file_mib": 10104.2
+   }
+  },
+  {
+   "mode": "low",
+   "acc": "29/30",
+   "answerable_accuracy": 0.9667,
+   "halluc_rate": 0.025,
+   "trap_decline": "10/10",
+   "false_refusal": "0/30",
+   "avg_output_tokens": 48.2,
+   "decode_tps_median": 10.004999999999999,
+   "prefill_tps_median": 32.695,
+   "total_s_median": 5.8100000000000005,
+   "total_s_sum": 269.1,
+   "peak_rss": {
+    "vmrss_mib": 13336.5,
+    "vmhwm_mib": 13527.2,
+    "rss_anon_mib": 5481.4,
+    "rss_file_mib": 7855.2
+   }
+  },
+  {
+   "mode": "high",
+   "acc": "29/30",
+   "answerable_accuracy": 0.9667,
+   "halluc_rate": 0.025,
+   "trap_decline": "10/10",
+   "false_refusal": "0/30",
+   "avg_output_tokens": 57.2,
+   "decode_tps_median": 8.065000000000001,
+   "prefill_tps_median": 20.505,
+   "total_s_median": 8.61,
+   "total_s_sum": 401.0,
+   "peak_rss": {
+    "vmrss_mib": 12983.2,
+    "vmhwm_mib": 13527.2,
+    "rss_anon_mib": 7993.1,
+    "rss_file_mib": 4990.1
+   }
+  }
+ ]
+}

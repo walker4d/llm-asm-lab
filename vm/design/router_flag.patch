@@ -1,0 +1,337 @@
+diff --git a/02-baremetal-os/bio_os.inc b/02-baremetal-os/bio_os.inc
+--- a/02-baremetal-os/bio_os.inc
++++ b/02-baremetal-os/bio_os.inc
+@@ -41,6 +41,16 @@
+ ; void bio_parse_kv(void)  - cmd_key_buf / cmd_val_buf already filled
+ bio_parse_kv:
+     push    rbx
++    lea     rdi, [rel cmd_key_buf]      ; router=0|1 (bio_router.inc); does not touch bio_any
++    lea     rsi, [rel bkey_router]
++    call    str_eq
++    test    eax, eax
++    jz      .k1
++    lea     rdi, [rel cmd_val_buf]
++    call    parse_u64
++    mov     [rel bio_router], eax
++    jmp     .ret
++.k1:
+     lea     rdi, [rel cmd_key_buf]
+     lea     rsi, [rel bkey_sparse]
+     call    str_eq
+diff --git a/02-baremetal-os/bio_router.inc b/02-baremetal-os/bio_router.inc
+new file mode 100644
+--- /dev/null
++++ b/02-baremetal-os/bio_router.inc
+@@ -0,0 +1,275 @@
++; ============================================================================
++; bio_router.inc - question-type ROUTER flag (llm-asm-lab). ON by default.
++; cmdline key:  router=0|1   (default 1; pass router=0 to disable)
++; When router=1, bio_router_apply runs once right after the cmdline is parsed,
++; i.e. before tokenization and before any forward pass:
++;   1. classify the question with a cheap keyword classifier. For few-shot raw
++;      prompts only the text after the LAST "Q: " (up to the newline) is used.
++;      types: 0 factual, 1 math/logic, 2 yes/no, 3 open-ended, 4 chit-chat, 5 code
++;   2. thinking: forced OFF (think=0) for factual, yes/no and chit-chat;
++;      math/open/code keep whatever think= the caller set
++;   3. answer budget: max_tokens = min(max_tokens, budget[type])
++;      budgets: factual 8, math 12, yes/no 4, open 96, chit-chat 32, code 128
++;   4. routing to "relevant parts": NO-OP on dense Qwen3-0.6B (every layer and
++;      every MLP neuron is used by every token). It only becomes meaningful for an
++;      MoE (e.g. Qwen4 per-type expert packs). Early-exit/layer skipping was not
++;      implemented (needs per-layer exit heads or calibration; not done).
++; Serial line: "[bio] router type=<name> budget=<n> think=<0|1> route=noop-dense"
++; The router does not set bio_any, so with router=0 no code path changes.
++; ============================================================================
++section .text
++
++; void bio_router_apply(void)
++bio_router_apply:
++    cmp     dword [rel bio_router], 0
++    je      .off
++    push    rbx
++    push    r12
++    push    r13
++    ; --- 1a. locate the question: text after the last "Q: " (else whole prompt)
++    lea     rsi, [rel opt_prompt_buf]
++    mov     rbx, rsi
++.fq:
++    mov     al, [rsi]
++    test    al, al
++    jz      .fq_done
++    cmp     al, 'Q'
++    jne     .fq_n
++    cmp     byte [rsi + 1], ':'
++    jne     .fq_n
++    cmp     byte [rsi + 2], ' '
++    jne     .fq_n
++    lea     rbx, [rsi + 3]
++.fq_n:
++    inc     rsi
++    jmp     .fq
++.fq_done:
++    ; --- 1b. copy lower-cased into rt_buf as " text " (word-boundary friendly)
++    lea     rdi, [rel rt_buf]
++    mov     byte [rdi], ' '
++    inc     rdi
++    xor     ecx, ecx
++    mov     dword [rel rt_digit], 0
++.cp:
++    mov     al, [rbx]
++    test    al, al
++    jz      .cp_done
++    cmp     al, 10
++    je      .cp_done
++    cmp     ecx, RT_MAXQ
++    jae     .cp_done
++    cmp     al, 'A'
++    jb      .lc_ok
++    cmp     al, 'Z'
++    ja      .lc_ok
++    add     al, 32
++.lc_ok:
++    cmp     al, '0'
++    jb      .nd
++    cmp     al, '9'
++    ja      .nd
++    mov     dword [rel rt_digit], 1
++.nd:
++    mov     [rdi], al
++    inc     rdi
++    inc     rbx
++    inc     ecx
++    jmp     .cp
++.cp_done:
++    mov     byte [rdi], ' '
++    mov     byte [rdi + 1], 0
++    ; --- 1c. classify (first match wins)
++    mov     r12d, 5
++    lea     rsi, [rel rtl_code]
++    call    rt_any
++    test    eax, eax
++    jnz     .got
++    mov     r12d, 1
++    lea     rsi, [rel rtl_math]
++    call    rt_any
++    test    eax, eax
++    jnz     .got
++    cmp     dword [rel rt_digit], 0
++    je      .no_digit
++    lea     rsi, [rel rtl_mathd]
++    call    rt_any
++    test    eax, eax
++    jnz     .got
++.no_digit:
++    mov     r12d, 4
++    lea     rsi, [rel rtl_chat]
++    call    rt_any
++    test    eax, eax
++    jnz     .got
++    mov     r12d, 3
++    lea     rsi, [rel rtl_open]
++    call    rt_any
++    test    eax, eax
++    jnz     .got
++    mov     r12d, 2
++    lea     rsi, [rel rtl_yesno]
++    call    rt_any_prefix
++    test    eax, eax
++    jnz     .got
++    xor     r12d, r12d
++.got:
++    mov     [rel bio_rt_type], r12d
++    ; --- 2. thinking off for simple types
++    lea     rax, [rel rt_think_off]
++    cmp     byte [rax + r12], 0
++    je      .think_keep
++    mov     dword [rel opt_think], 0
++.think_keep:
++    ; --- 3. answer budget
++    lea     rax, [rel rt_budget]
++    mov     rcx, [rax + r12*8]
++    cmp     qword [rel opt_max_tok], rcx
++    jbe     .bud_ok
++    mov     [rel opt_max_tok], rcx
++.bud_ok:
++    ; --- serial report
++    mov     edi, 1
++    lea     rsi, [rel rmsg_0]
++    call    write_cstr
++    lea     rax, [rel rt_names]
++    mov     rsi, [rax + r12*8]
++    mov     edi, 1
++    call    write_cstr
++    mov     edi, 1
++    lea     rsi, [rel rmsg_1]
++    call    write_cstr
++    mov     edi, 1
++    mov     rsi, [rel opt_max_tok]
++    call    write_u64
++    mov     edi, 1
++    lea     rsi, [rel rmsg_2]
++    call    write_cstr
++    mov     edi, 1
++    mov     esi, [rel opt_think]
++    call    write_u64
++    mov     edi, 1
++    lea     rsi, [rel rmsg_3]
++    call    write_cstr
++    pop     r13
++    pop     r12
++    pop     rbx
++.off:
++    ret
++
++; eax = 1 if any needle of the list at rsi (NUL-separated, ends with an empty string) occurs in rt_buf
++rt_any:
++    push    r12
++    mov     r12, rsi
++.nx:
++    cmp     byte [r12], 0
++    je      .no
++    mov     rsi, r12
++    call    rt_has
++    test    eax, eax
++    jnz     .yes
++.sk:
++    inc     r12
++    cmp     byte [r12 - 1], 0
++    jne     .sk
++    jmp     .nx
++.yes:
++    mov     eax, 1
++    pop     r12
++    ret
++.no:
++    xor     eax, eax
++    pop     r12
++    ret
++
++; same, but the needle must match at the start of rt_buf
++rt_any_prefix:
++    push    r12
++    mov     r12, rsi
++.nx:
++    cmp     byte [r12], 0
++    je      .no
++    lea     rdi, [rel rt_buf]
++    xor     ecx, ecx
++.c:
++    mov     al, [r12 + rcx]
++    test    al, al
++    jz      .yes
++    cmp     al, [rdi + rcx]
++    jne     .sk
++    inc     rcx
++    jmp     .c
++.sk:
++    inc     r12
++    cmp     byte [r12 - 1], 0
++    jne     .sk
++    jmp     .nx
++.yes:
++    mov     eax, 1
++    pop     r12
++    ret
++.no:
++    xor     eax, eax
++    pop     r12
++    ret
++
++; eax = 1 if NUL-terminated needle at rsi occurs anywhere in rt_buf
++rt_has:
++    lea     rdi, [rel rt_buf]
++.o:
++    cmp     byte [rdi], 0
++    je      .n
++    xor     ecx, ecx
++.i:
++    mov     al, [rsi + rcx]
++    test    al, al
++    jz      .y
++    cmp     al, [rdi + rcx]
++    jne     .adv
++    inc     rcx
++    jmp     .i
++.adv:
++    inc     rdi
++    jmp     .o
++.y:
++    mov     eax, 1
++    ret
++.n:
++    xor     eax, eax
++    ret
++
++section .rodata
++bkey_router:    db "router", 0
++rmsg_0:         db "[bio] router type=", 0
++rmsg_1:         db " budget=", 0
++rmsg_2:         db " think=", 0
++rmsg_3:         db " route=noop-dense", 10, 0
++rtn_0:          db "factual", 0
++rtn_1:          db "math", 0
++rtn_2:          db "yesno", 0
++rtn_3:          db "open", 0
++rtn_4:          db "chitchat", 0
++rtn_5:          db "code", 0
++rt_think_off:   db 1, 0, 1, 0, 1, 0
++rtl_code:       db "code", 0, "function", 0, "python", 0, "program", 0, "script", 0, "javascript", 0, "compile", 0, " sql", 0, 0
++rtl_math:       db " plus ", 0, " minus ", 0, " times ", 0, "divided", 0, "square root", 0, "cubed", 0, "squared", 0, "percent", 0, "% of", 0
++                db " sum of", 0, "sequence", 0, " if all ", 0, "multiply", 0, "calculate", 0, 0
++rtl_mathd:      db "+", 0, 0xC3, 0x97, 0, " * ", 0, " / ", 0, " - ", 0, "=", 0, "larger", 0, "smaller", 0, "half of", 0, "if i have", 0, " hours", 0, 0
++rtl_chat:       db " hi ", 0, " hi,", 0, "hello", 0, "thanks", 0, "thank you", 0, "good night", 0, "good morning", 0, "how are you", 0, "nice to meet", 0
++                db " i'm ", 0, " i just ", 0, " i finally ", 0, "favourite", 0, "favorite", 0, "feeling", 0, "funny", 0, "brighten", 0
++                db "recommend a", 0, "what do you think", 0, "what should i do", 0, 0
++rtl_open:       db "explain", 0, " why ", 0, "how does", 0, "how do ", 0, "describe", 0, "tell me", 0, "what causes", 0, "how to ", 0, "write ", 0, 0
++rtl_yesno:      db " is ", 0, " are ", 0, " does ", 0, " do ", 0, " can ", 0, " was ", 0, " were ", 0, " will ", 0, " did ", 0, " has ", 0
++                db " have ", 0, " should ", 0, " could ", 0, 0
++
++section .data
++align 8
++rt_budget:      dq 8, 12, 4, 96, 32, 128
++rt_names:       dq rtn_0, rtn_1, rtn_2, rtn_3, rtn_4, rtn_5
++bio_router:     dd 1
++bio_rt_type:    dd 0
++rt_digit:       dd 0
++
++section .bss
++rt_buf:         resb RT_MAXQ + 4
++
++section .text
+diff --git a/02-baremetal-os/kernel.asm b/02-baremetal-os/kernel.asm
+--- a/02-baremetal-os/kernel.asm
++++ b/02-baremetal-os/kernel.asm
+@@ -140,6 +140,7 @@
+ .cmd_copied:
+     call    parse_cmdline
+ .no_cmdline:
++    call    bio_router_apply            ; [BIO-HOOK] router default on: classify question, set think/budget (no-op when router=0)
+ 
+     ; Locate .asmbin Multiboot module (flags bit 3 = 0x08, mods_count >= 1)
+     mov     eax, [r12 + MBI_FLAGS]
+@@ -1689,3 +1690,4 @@
+ g_line_buf:       resb LINE_BUF_SIZE
+ 
+ %include "bio_os.inc"
++%include "bio_router.inc"
+diff --git a/02-baremetal-os/os_constants.inc b/02-baremetal-os/os_constants.inc
+--- a/02-baremetal-os/os_constants.inc
++++ b/02-baremetal-os/os_constants.inc
+@@ -112,3 +112,5 @@
+ %define AP_STACK_SIZE       32768           ; 32 KiB per AP core (64 * 32K = 2 MiB in .bss)
+ %define CMDLINE_BUF_SIZE    1024
+ %define LINE_BUF_SIZE       1024
++
++%define RT_MAXQ 240          ; router: max question bytes classified
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -155,7 +155,7 @@
+ $(OS_BUILD):
+ 	mkdir -p $(OS_BUILD)
+ 
+-$(OS_BUILD)/%.o: $(P2_DIR)/%.asm $(P2_DIR)/os_constants.inc $(P2_DIR)/bio_os.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
++$(OS_BUILD)/%.o: $(P2_DIR)/%.asm $(P2_DIR)/os_constants.inc $(P2_DIR)/bio_os.inc $(P2_DIR)/bio_router.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+ $(OS_BUILD)/fbcon.o: $(P2_DIR)/font8x8.inc

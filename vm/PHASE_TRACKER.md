@@ -50,3 +50,30 @@ Phase 3 (biological mechanisms) has moved on since the table above was written. 
 - **Phase 3: coded and benchmarked.** The five flags are implemented in `vm/design/bio_flags.patch` (stored, not applied to `upstream/`). Benchmark results are in `vm/bench/bio_results.csv`.
 - **Result so far:** no evidence yet that the mechanisms improve overall speed, answer quality or hallucination rate compared with upstream. Sleep never activated (`sleep_passes=0`).
 - **Status:** experiments paused for validation. The flags-off token equivalence check with upstream is still open.
+
+## Update: Dec 4, 2026, Jamaica time (append-only; box only, not pushed)
+
+| item | status | label |
+|---|---|---|
+| Qwen4-35B-A3B UD-IQ2_M reference baseline: pilot 40 at 100%, about 10 tok/s decode, 12.2 GiB RSS | done | VALID (reference only; different hardware and model) |
+| Qwen4 grader of the saved 0.6B answers: 100% 3-class agreement, 115 answers | done | VALID |
+| Labelled probe dataset (`results/sentinel_probe_labels.*`) | done | VALID |
+| Quick probes: 0.6B layer 14 catches 10/12 with 2/43 false alarms; Qwen4 layer 20 catches 8/12 with 2/43 | done | PENDING (n=55) |
+| Frozen unseen qtypes set (30) plus profile set (30) | created | VALID |
+| Qwen4 expert profiling, core size, hot-expert cache simulator with the six flags and REAP-50 | done | SIMULATED / ESTIMATE |
+| Qwen4 under 4G/2G/1G cgroup | attempt 1 invalid; rerun not done (scope frozen) | INVALID / PENDING |
+| Qwen3-0.6B signal-only at 1 GiB, VM and llama.cpp, 3 repeats | done | VALID |
+| Router flag (`router=1`) patch and build | done | VALID (builds, prints type) |
+| Router benchmark and misclassification | running | PENDING |
+| Qwen4 pilot 40 with reasoning off / low / high | queued | PENDING |
+| INT8 KV cache flag | after validation | PENDING |
+| Validation milestone: rebuilt sparse eval, flags-off token equivalence, reflex drop, sleep zero passes | not started | PENDING |
+
+## Update: Dec 5, 2026, 12:40 PM Jamaica time
+
+- **Router locked in as default** (`vm/design/router_flag.patch`, applied after `bio_flags.patch` to a copy of `upstream/`; `router=0` still disables it). TCG pilot40, VALID for quality and wall time (TCG speeds not comparable to earlier KVM numbers): control 23/30, 7.5% hallucination, 16 tokens, median 87.4 s; router 23/30, 7.5%, 8.7 tokens, median 76.9 s; router plus all bio flags 21/30, 2.5% hallucination but 9/30 false refusals, so the flags stay off.
+- **Naive looping stays off.** TCG pilot20: no loop 11/15, 5% hallucination, 113 MiB; T=2 12/15, 20% hallucination, 149 MiB; T=3 8/15, 50% hallucination, 185 MiB. A trained adapter would be needed for quality gains.
+- **Qwen4-35B-A3B reasoning pilot** (same UD-IQ2_M weights): official scores off 27/30, low/high 29/30; content-adjusted 30/30 in all modes; thinking off is best. Traps 10/10, 0 false refusals in every mode. VALID.
+- **KVM** has been broken since the box replacement; the Dec 5 VM runs used TCG.
+- **Titus Looped-Qwen4 adapter** cannot run on this box (needs MLX/sushi or vLLM on GPU).
+- **Next:** fix KVM, Phase 2 INT8 KV, optional loop-adapter training.

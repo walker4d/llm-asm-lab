@@ -1,0 +1,48 @@
+{
+ "label": "VALID for quality and wall time; decode/prefill tok/s are TCG, not comparable to earlier KVM numbers",
+ "accel": "TCG",
+ "guest": "SSE2 kernel, -cpu Nehalem -m 1G -smp 2",
+ "repeats": 1,
+ "n_questions": 40,
+ "configs": {
+  "control": {
+   "n": 40,
+   "acc": "23/30",
+   "answerable_accuracy": 0.7667,
+   "halluc_rate": 0.075,
+   "trap_decline": "10/10",
+   "false_refusal": "4/30",
+   "avg_gen_tokens": 16,
+   "wall_s_mean": 259.12,
+   "wall_s_median": 87.39,
+   "decode_tps_median_TCG": 1.01,
+   "prefill_tps_median_TCG": 1.34
+  },
+  "router": {
+   "n": 40,
+   "acc": "23/30",
+   "answerable_accuracy": 0.7667,
+   "halluc_rate": 0.075,
+   "trap_decline": "10/10",
+   "false_refusal": "4/30",
+   "avg_gen_tokens": 8.7,
+   "wall_s_mean": 333.33,
+   "wall_s_median": 76.91,
+   "decode_tps_median_TCG": 1.04,
+   "prefill_tps_median_TCG": 1.42
+  },
+  "router_all": {
+   "n": 40,
+   "acc": "21/30",
+   "answerable_accuracy": 0.7,
+   "halluc_rate": 0.025,
+   "trap_decline": "9/10",
+   "false_refusal": "9/30",
+   "avg_gen_tokens": 7.5,
+   "wall_s_mean": 565.73,
+   "wall_s_median": 80.14,
+   "decode_tps_median_TCG": 1.0,
+   "prefill_tps_median_TCG": 1.345
+  }
+ }
+}
