@@ -1,0 +1,9 @@
+c1 copy identical=True base=52.2 tok/s spec=101.5 tok/s speedup=1.94x {'passes': 12, 'drafted': 40, 'accepted': 38, 'emitted': 50, 'verify_passes': 10}
+c2 copy identical=True base=54.0 tok/s spec=81.6 tok/s speedup=1.51x {'passes': 24, 'drafted': 44, 'accepted': 30, 'emitted': 54, 'verify_passes': 11}
+c3 copy identical=True base=53.0 tok/s spec=62.5 tok/s speedup=1.18x {'passes': 34, 'drafted': 64, 'accepted': 27, 'emitted': 61, 'verify_passes': 16}
+c4 copy identical=True base=54.9 tok/s spec=96.9 tok/s speedup=1.76x {'passes': 17, 'drafted': 52, 'accepted': 40, 'emitted': 55, 'verify_passes': 13}
+c5 copy identical=True base=52.7 tok/s spec=63.6 tok/s speedup=1.21x {'passes': 37, 'drafted': 32, 'accepted': 16, 'emitted': 53, 'verify_passes': 8}
+f1 free identical=True base=57.5 tok/s spec=53.3 tok/s speedup=0.93x {'passes': 85, 'drafted': 28, 'accepted': 3, 'emitted': 88, 'verify_passes': 7}
+f2 free identical=True base=35.6 tok/s spec=41.2 tok/s speedup=1.16x {'passes': 73, 'drafted': 16, 'accepted': 1, 'emitted': 74, 'verify_passes': 4}
+f3 free identical=True base=42.6 tok/s spec=42.4 tok/s speedup=0.99x {'passes': 112, 'drafted': 52, 'accepted': 5, 'emitted': 115, 'verify_passes': 13}
+NATIVE_DONE

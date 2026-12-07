@@ -1,0 +1,3678 @@
+diff --git a/01-qwen3-inference/main.asm b/01-qwen3-inference/main.asm
+index 00c1a41..6733bce 100644
+--- a/01-qwen3-inference/main.asm
++++ b/01-qwen3-inference/main.asm
+@@ -35,6 +35,10 @@ extern model_init
+ extern g_model_err
+ extern model_free
+ extern transformer_forward
++extern transformer_forward_batch
++extern gb_batch_ensure
++extern gbb_logits
++extern gbs_log
+ 
+ ; CPUID.1:ECX bits the build needs; OSXSAVE(27) and AVX(28) in both builds
+ %if AVX1
+@@ -286,10 +290,103 @@ _start:
+     lea     rsi, [rel flg_chat]
+     call    str_eq
+     test    eax, eax
+-    jz      .chk_help
++    jz      .chk_chatml
+     mov     dword [rel opt_chat], 1
+     jmp     .arg_next
+ 
++.chk_chatml:                            ; [API] --chatml = --raw + ChatML markers become special tokens
++    mov     rdi, r14
++    lea     rsi, [rel flg_chatml]
++    call    str_eq
++    test    eax, eax
++    jz      .chk_json
++    mov     dword [rel opt_raw], 2
++    jmp     .arg_next
++.chk_json:                              ; [API] --json, --schema <spec>
++    mov     rdi, r14
++    lea     rsi, [rel flg_json]
++    call    str_eq
++    test    eax, eax
++    jz      .chk_schema
++    mov     dword [rel gb_json], 1
++    jmp     .arg_next
++.chk_schema:
++    mov     rdi, r14
++    lea     rsi, [rel flg_schema]
++    call    str_eq
++    test    eax, eax
++    jz      .chk_spec
++    inc     rbx
++    cmp     rbx, r12
++    jae     .usage
++    mov     rsi, [r13 + rbx*8]
++    lea     rdi, [rel gb_schema_src]
++    mov     ecx, 500
++.sc_cp:
++    mov     al, [rsi]
++    mov     [rdi], al
++    test    al, al
++    jz      .sc_done
++    inc     rsi
++    inc     rdi
++    dec     ecx
++    jnz     .sc_cp
++    mov     byte [rdi], 0
++.sc_done:
++    mov     dword [rel gb_json], 1
++    jmp     .arg_next
++
++.chk_spec:                              ; [GB22] --spec, --spec-k N, --spec-n N
++    mov     rdi, r14
++    lea     rsi, [rel flg_spec]
++    call    str_eq
++    test    eax, eax
++    jz      .chk_speck
++    mov     dword [rel gb_spec], 1
++    jmp     .arg_next
++.chk_speck:
++    mov     rdi, r14
++    lea     rsi, [rel flg_speck]
++    call    str_eq
++    test    eax, eax
++    jz      .chk_specn
++    inc     rbx
++    cmp     rbx, r12
++    jae     .usage
++    mov     rdi, [r13 + rbx*8]
++    call    parse_u64
++    cmp     rax, 1
++    jae     .sk_a
++    mov     eax, 1
++.sk_a:
++    cmp     rax, 7
++    jbe     .sk_b
++    mov     eax, 7
++.sk_b:
++    mov     [rel gb_spec_k], eax
++    jmp     .arg_next
++.chk_specn:
++    mov     rdi, r14
++    lea     rsi, [rel flg_specn]
++    call    str_eq
++    test    eax, eax
++    jz      .chk_help
++    inc     rbx
++    cmp     rbx, r12
++    jae     .usage
++    mov     rdi, [r13 + rbx*8]
++    call    parse_u64
++    cmp     rax, 1
++    jae     .sn_a
++    mov     eax, 1
++.sn_a:
++    cmp     rax, 3
++    jbe     .sn_b
++    mov     eax, 3
++.sn_b:
++    mov     [rel gb_spec_n], eax
++    jmp     .arg_next
++
+ .chk_help:
+     mov     rdi, r14
+     lea     rsi, [rel flg_h]
+@@ -322,6 +419,10 @@ _start:
+     call    tp_init
+     mov     [rel opt_threads], rax
+ 
++    cmp     dword [rel gb_json], 0      ; [API] compile the JSON schema once
++    je      .no_json_compile
++    call    gb_json_compile
++.no_json_compile:
+     lea     rbp, [rel g_ctx]
+     cmp     dword [rel opt_chat], 0
+     jne     .enter_chat
+@@ -589,6 +690,7 @@ run_tokens:
+ 
+     mov     r12, rdi                    ; r12 = n_prompt
+     lea     rbp, [rel g_ctx]
++    mov     qword [rel gb_jst], 0       ; [API] JSON state: field 0, literal, pos 0
+ 
+     ; Multi-turn KV-cache bounds check (chat mode only)
+     cmp     dword [rel opt_chat], 0
+@@ -678,6 +780,10 @@ run_tokens:
+     mov     dword [rsp], 0              ; last_tok_unfed = 0
+     xor     r15d, r15d                  ; n_gen = 0
+     mov     rbx, [rel opt_max_tok]
++    cmp     dword [rel gb_json], 0      ; [API] json and spec cannot be combined
++    jne     .decode_lp
++    cmp     dword [rel gb_spec], 0      ; [GB22] prompt-lookup speculative decoding
++    jne     .spec_begin
+ .decode_lp:
+     cmp     r15, rbx
+     jae     .decode_done
+@@ -712,6 +818,162 @@ run_tokens:
+     mov     r14, rax
+     jmp     .decode_lp
+ 
++    ; ---- [GB22] speculative decode (same code as the bare-metal kernel) ----
++.spec_begin:
++    mov     dword [rel gb_spec_on], 0
++    mov     qword [rel gb_cnt_pass], 0
++    mov     qword [rel gb_cnt_vpass], 0
++    mov     qword [rel gb_cnt_draft], 0
++    mov     qword [rel gb_cnt_acc], 0
++    mov     qword [rel gb_cnt_emit], 0
++    cmp     dword [rel opt_temp], 0
++    jne     .spec_off
++    call    gb_batch_ensure
++    test    rax, rax
++    jnz     .spec_off
++    mov     dword [rel gb_spec_on], 1
++    ; history = this turn's prompt tokens
++    mov     qword [rel gb_hlen], 0
++    xor     ecx, ecx
++.sp_h:
++    cmp     rcx, r12
++    jae     .spec_top
++    mov     rax, [rbp + CTX_BUF_PROMPT]
++    mov     edi, [rax + rcx*4]
++    push    rcx
++    push    rcx
++    call    gb_hist_push
++    pop     rcx
++    pop     rcx
++    inc     rcx
++    jmp     .sp_h
++.spec_off:
++    mov     edi, 2
++    lea     rsi, [rel gmsg_spec_off]
++    call    write_cstr
++    jmp     .decode_lp
++
++.spec_top:
++    cmp     r15, rbx
++    jae     .decode_done
++    cmp     r14, [rbp + CTX_EOS_1]
++    je      .decode_done
++    cmp     r14, [rbp + CTX_EOS_2]
++    je      .decode_done
++    mov     rax, [rbp + CTX_BUF_GEN]
++    mov     [rax + r15*4], r14d
++    inc     r15
++    inc     qword [rel gb_cnt_emit]
++    mov     edi, r14d
++    call    gb_hist_push
++    mov     rdi, r14
++    call    tok_write_stdout
++    cmp     r15, rbx
++    jae     .decode_done_unfed
++    cmp     r13, [rbp + CTX_MAX_SEQ]
++    jae     .decode_done
++    ; kmax = min(spec_k, max_tok - n_gen, max_seq - 1 - pos)
++    mov     edx, [rel gb_spec_k]
++    mov     rax, rbx
++    sub     rax, r15
++    cmp     rdx, rax
++    jbe     .sk1
++    mov     rdx, rax
++.sk1:
++    mov     rax, [rbp + CTX_MAX_SEQ]
++    dec     rax
++    sub     rax, r13
++    cmp     rdx, rax
++    jbe     .sk2
++    mov     rdx, rax
++.sk2:
++    test    rdx, rdx
++    jz      .spec_single
++    lea     rdi, [rel gb_hist]
++    mov     rsi, [rel gb_hlen]
++    mov     ecx, [rel gb_spec_n]
++    lea     r8, [rel gb_vtoks + 4]
++    call    gb_find_draft
++    test    rax, rax
++    jz      .spec_single
++    mov     [rel gb_k], rax
++    add     [rel gb_cnt_draft], rax
++    inc     qword [rel gb_cnt_pass]
++    inc     qword [rel gb_cnt_vpass]
++    mov     [rel gb_vtoks], r14d
++    mov     [rel gb_pos0], r13
++    lea     rdi, [rel gb_vtoks]
++    lea     rsi, [rax + 1]
++    mov     rdx, r13
++    call    transformer_forward_batch
++    ; verify: greedy token after each position
++    mov     qword [rel gb_a], 0
++.sv_lp:
++    mov     rdi, [rel gb_a]
++    imul    rdi, [rel gbs_log]
++    add     rdi, [rel gbb_logits]
++    mov     rsi, [rbp + CTX_VOCAB_SIZE]
++    call    argmax_f32
++    mov     rcx, [rel gb_a]
++    cmp     rcx, [rel gb_k]
++    jae     .sv_bonus
++    lea     rdx, [rel gb_vtoks]
++    mov     edx, [rdx + rcx*4 + 4]
++    cmp     rax, rdx
++    jne     .sv_bonus
++    inc     qword [rel gb_a]
++    jmp     .sv_lp
++.sv_bonus:
++    mov     [rel gb_bonus], rax
++    mov     rax, [rel gb_a]
++    add     [rel gb_cnt_acc], rax
++    ; emit the accepted drafts (already in the KV cache)
++    xor     ecx, ecx
++.se_lp:
++    cmp     rcx, [rel gb_a]
++    jae     .se_done
++    lea     rdx, [rel gb_vtoks]
++    mov     r14d, [rdx + rcx*4 + 4]
++    mov     r13, [rel gb_pos0]
++    lea     r13, [r13 + rcx + 1]        ; position of this token
++    cmp     r14, [rbp + CTX_EOS_1]
++    je      .decode_done
++    cmp     r14, [rbp + CTX_EOS_2]
++    je      .decode_done
++    mov     rax, [rbp + CTX_BUF_GEN]
++    mov     [rax + r15*4], r14d
++    inc     r15
++    inc     qword [rel gb_cnt_emit]
++    push    rcx
++    push    rcx
++    mov     edi, r14d
++    call    gb_hist_push
++    mov     rdi, r14
++    call    tok_write_stdout
++    pop     rcx
++    pop     rcx
++    cmp     r15, rbx
++    jae     .decode_done_unfed          ; re-fed at r13 with logits, same values
++    inc     rcx
++    jmp     .se_lp
++.se_done:
++    mov     r13, [rel gb_pos0]
++    add     r13, [rel gb_a]
++    inc     r13
++    mov     r14, [rel gb_bonus]
++    jmp     .spec_top
++
++.spec_single:
++    inc     qword [rel gb_cnt_pass]
++    mov     rdi, r14
++    mov     rsi, r13
++    mov     edx, 1
++    call    transformer_forward
++    inc     r13
++    call    pick_next_token
++    mov     r14, rax
++    jmp     .spec_top
++
+ .decode_done_unfed:
+     mov     dword [rsp], 1
+ .decode_done:
+@@ -873,6 +1135,9 @@ run_tokens:
+     call    write_cstr
+ 
+ .rt_done:
++    mov     edi, 2                      ; [GB22] spec counters (no-op if off)
++    call    gb_print_spec
++    call    gb_print_json_stats
+     add     rsp, 8
+     pop     r15
+     pop     r14
+@@ -934,6 +1199,9 @@ read_stdin_line:
+ ; Greedy argmax when opt_temp <= 0.0f, else temperature + top-p sampling.
+ ; ----------------------------------------------------------------------------
+ pick_next_token:
++    cmp     dword [rel gb_json], 0      ; [API] constrained JSON: mask, pick, advance
++    jne     .json
++.core:
+     lea     rax, [rel g_ctx]
+     vmovss  xmm0, [rel opt_temp]
+     vxorps  xmm1, xmm1, xmm1
+@@ -949,6 +1217,16 @@ pick_next_token:
+     vmovss  xmm1, [rel opt_topp]
+     lea     rcx, [rel opt_rng]
+     jmp     sample_top_p
++.json:
++    push    rbx
++    call    gb_json_mask
++    call    .core
++    mov     rbx, rax
++    mov     rdi, rax
++    call    gb_json_advance
++    mov     rax, rbx
++    pop     rbx
++    ret
+ 
+ ; ----------------------------------------------------------------------------
+ ; void write_tok_csv_stderr(const uint32 *toks, uint64 count)
+@@ -1004,6 +1282,13 @@ flg_seed:       db "--seed", 0
+ flg_dump:       db "--dump-logits", 0
+ flg_ptoks:      db "--print-tokens", 0
+ flg_chat:       db "--chat", 0
++flg_chatml:     db "--chatml", 0
++flg_json:       db "--json", 0
++flg_schema:     db "--schema", 0
++flg_spec:       db "--spec", 0
++flg_speck:      db "--spec-k", 0
++flg_specn:      db "--spec-n", 0
++gmsg_spec_off:  db "[spec] disabled (needs greedy --temp 0 and batch buffers)", 10, 0
+ flg_h:          db "-h", 0
+ flg_help:       db "--help", 0
+ 
+@@ -1063,7 +1348,10 @@ msg_usage:
+     db "  --topp <float>       Top-p threshold when temp > 0 (default: 0.95)", 10
+     db "  --seed <uint>        PRNG seed for sampling (default: 42)", 10
+     db "  --dump-logits <path> Dump float32 prefill logits to file", 10
+-    db "  --print-tokens       Print prompt & generated token IDs to stderr", 10, 0
++    db "  --print-tokens       Print prompt & generated token IDs to stderr", 10
++    db "  --chatml             Like --raw, but <|im_start|> <|im_end|> <think> </think> in the prompt become special tokens", 10
++    db "  --json               Grammar-constrained JSON object (default schema: filter)", 10
++    db "  --schema <spec>      filter | ticket | name:type[?][:opt|opt],...  (implies --json)", 10, 0
+ 
+ section .bss
+ alignb 8
+@@ -1081,6 +1369,7 @@ opt_topp:         resd 1
+ opt_think:        resd 1
+ opt_raw:          resd 1
+ opt_chat:         resd 1
++gb_spec:          resd 1
+ opt_has_prompt:   resd 1
+ opt_print_toks:   resd 1
+ tm_prefill_start: resq 1
+@@ -1089,3 +1378,6 @@ tm_decode_start:  resq 1
+ tm_decode_end:    resq 1
+ tm_tmp:           resq 1
+ g_line_buf:       resb 4096
++
++%include "gb22_spec.inc"
++%include "gb22_json_cli.inc"
+diff --git a/02-baremetal-os/bio_router.inc b/02-baremetal-os/bio_router.inc
+index 4806bb7..d020abc 100644
+--- a/02-baremetal-os/bio_router.inc
++++ b/02-baremetal-os/bio_router.inc
+@@ -120,7 +120,9 @@ bio_router_apply:
+     je      .think_keep
+     mov     dword [rel opt_think], 0
+ .think_keep:
+-    ; --- 3. answer budget
++    ; --- 3. answer budget ([GB22] json=1 is exempt: a cut object is invalid JSON)
++    cmp     dword [rel gb_json], 0
++    jne     .bud_ok
+     lea     rax, [rel rt_budget]
+     mov     rcx, [rax + r12*8]
+     cmp     qword [rel opt_max_tok], rcx
+diff --git a/02-baremetal-os/gb22.inc b/02-baremetal-os/gb22.inc
+new file mode 100644
+index 0000000..bcade6c
+--- /dev/null
++++ b/02-baremetal-os/gb22.inc
+@@ -0,0 +1,720 @@
++; ============================================================================
++; gb22.inc - [GB22] constrained JSON output + prompt-lookup speculative decoding
++;
++; cmdline keys (all default off, so the default kernel behaves as before):
++;   json=1            mask logits each step so the reply is always a valid JSON
++;                     object of the schema below (flat, fixed key order)
++;   schema=<spec>     field list "name:type[?][:opt|opt|...],..."
++;                       type s = string (1..48 bytes, no quote/backslash/control)
++;                            d = date string YYYY-MM-DD
++;                            e = enum string (options after the 2nd ':')
++;                            n = unsigned integer (1..9 digits)
++;                       '?' = the value may also be null
++;                     presets: schema=filter (default), schema=ticket
++;   spec=1            prompt-lookup speculative decoding (greedy only)
++;   spec_k=<1..7>     max drafted tokens per verify pass (default 4)
++;   spec_n=<1..3>     shortest n-gram that may trigger a draft (default 2)
++; JSON grammar emitted: {"k1":V1,"k2":V2,...} with at most one optional space
++; after each ':' and after each ','. After '}' only EOS is allowed.
++; ============================================================================
++
++%define GB_SPECIAL   151643            ; Qwen3 special / padding ids start here
++%define GB_MAXF      8
++%define GB_MAXE      64
++%define GB_SMAX      48
++
++section .text
++
++; int gb22_parse_kv(void) -> eax = 1 if cmd_key_buf was one of ours
++gb22_parse_kv:
++    push    rbx
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel gkey_json]
++    call    str_eq
++    test    eax, eax
++    jz      .k1
++    lea     rdi, [rel cmd_val_buf]
++    call    parse_u64
++    mov     [rel gb_json], eax
++    jmp     .yes
++.k1:
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel gkey_schema]
++    call    str_eq
++    test    eax, eax
++    jz      .k2
++    lea     rsi, [rel cmd_val_buf]
++    lea     rdi, [rel gb_schema_src]
++    mov     ecx, 500
++.cp:
++    mov     al, [rsi]
++    mov     [rdi], al
++    test    al, al
++    jz      .yes
++    inc     rsi
++    inc     rdi
++    dec     ecx
++    jnz     .cp
++    mov     byte [rdi], 0
++    jmp     .yes
++.k2:
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel gkey_spec]
++    call    str_eq
++    test    eax, eax
++    jz      .k3
++    lea     rdi, [rel cmd_val_buf]
++    call    parse_u64
++    mov     [rel gb_spec], eax
++    jmp     .yes
++.k3:
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel gkey_spec_k]
++    call    str_eq
++    test    eax, eax
++    jz      .k4
++    lea     rdi, [rel cmd_val_buf]
++    call    parse_u64
++    cmp     rax, 1
++    jae     .k3a
++    mov     eax, 1
++.k3a:
++    cmp     rax, 7
++    jbe     .k3b
++    mov     eax, 7
++.k3b:
++    mov     [rel gb_spec_k], eax
++    jmp     .yes
++.k4:
++    lea     rdi, [rel cmd_key_buf]
++    lea     rsi, [rel gkey_spec_n]
++    call    str_eq
++    test    eax, eax
++    jz      .no
++    lea     rdi, [rel cmd_val_buf]
++    call    parse_u64
++    cmp     rax, 1
++    jae     .k4a
++    mov     eax, 1
++.k4a:
++    cmp     rax, 3
++    jbe     .k4b
++    mov     eax, 3
++.k4b:
++    mov     [rel gb_spec_n], eax
++.yes:
++    mov     eax, 1
++    pop     rbx
++    ret
++.no:
++    xor     eax, eax
++    pop     rbx
++    ret
++
++; ----------------------------------------------------------------------------
++; void gb_json_compile(void) - schema text -> field table + literals.
++; Called once after the cmdline is parsed (only if json=1).
++; ----------------------------------------------------------------------------
++gb_json_compile:
++    push    rbx
++    push    r12
++    push    r13
++    push    r14
++    push    r15
++    lea     rsi, [rel gb_schema_src]
++    cmp     byte [rsi], 0
++    je      .use_filter
++    lea     rdi, [rel gs_name_filter]
++    call    gb_streq
++    test    eax, eax
++    jnz     .use_filter
++    lea     rsi, [rel gb_schema_src]
++    lea     rdi, [rel gs_name_ticket]
++    call    gb_streq
++    test    eax, eax
++    jz      .have_src
++    lea     rsi, [rel gs_ticket]
++    jmp     .have_src
++.use_filter:
++    lea     rsi, [rel gs_filter]
++.have_src:
++    ; rsi = schema text
++    xor     r12d, r12d                  ; field index
++    xor     r13d, r13d                  ; lit write offset
++    xor     r14d, r14d                  ; enum count
++    xor     r15d, r15d                  ; enum byte offset
++    lea     rbx, [rel gb_fields]
++.f_lp:
++    cmp     byte [rsi], 0
++    je      .f_end
++    cmp     r12d, GB_MAXF
++    jae     .f_end
++    mov     rdx, r12
++    shl     rdx, 4                      ; 16 bytes per field
++    mov     [rbx + rdx], r13d           ; lit_off
++    lea     rdi, [rel gb_lit]
++    mov     al, '{'
++    test    r12d, r12d
++    jz      .lb
++    mov     al, ','
++.lb:
++    mov     [rdi + r13], al
++    inc     r13d
++    mov     byte [rdi + r13], '"'
++    inc     r13d
++.nm:
++    mov     al, [rsi]
++    test    al, al
++    jz      .f_end
++    cmp     al, ':'
++    je      .nm_done
++    mov     [rdi + r13], al
++    inc     r13d
++    inc     rsi
++    jmp     .nm
++.nm_done:
++    inc     rsi
++    mov     byte [rdi + r13], '"'
++    inc     r13d
++    mov     byte [rdi + r13], ':'
++    inc     r13d
++    mov     eax, r13d
++    sub     eax, [rbx + rdx]
++    mov     [rbx + rdx + 4], eax        ; lit_len
++    mov     al, [rsi]                   ; type char
++    mov     [rbx + rdx + 8], al
++    inc     rsi
++    mov     byte [rbx + rdx + 9], 0
++    cmp     byte [rsi], '?'
++    jne     .nonull
++    mov     byte [rbx + rdx + 9], 1
++    inc     rsi
++.nonull:
++    mov     byte [rbx + rdx + 10], 0    ; n_enum
++    mov     [rbx + rdx + 12], r14d      ; enum_first
++    cmp     byte [rsi], ':'
++    jne     .after_opts
++    inc     rsi
++.opt_start:
++    cmp     r14d, GB_MAXE
++    jae     .after_opts
++    lea     rdi, [rel gb_enum_tab]
++    mov     [rdi + r14*8], r15d         ; option offset
++    lea     r8, [rel gb_enum_buf]
++    xor     ecx, ecx
++.opt_ch:
++    mov     al, [rsi]
++    test    al, al
++    jz      .opt_end
++    cmp     al, ','
++    je      .opt_end
++    cmp     al, '|'
++    je      .opt_end
++    cmp     al, '_'                     ; '_' in the cmdline stands for a space
++    jne     .opt_st
++    mov     al, ' '
++.opt_st:
++    mov     [r8 + r15], al
++    inc     r15d
++    inc     ecx
++    inc     rsi
++    jmp     .opt_ch
++.opt_end:
++    mov     [rdi + r14*8 + 4], ecx      ; option length
++    inc     r14d
++    inc     byte [rbx + rdx + 10]
++    cmp     byte [rsi], '|'
++    jne     .after_opts
++    inc     rsi
++    jmp     .opt_start
++.after_opts:
++    ; skip to next ',' (or end)
++.sk:
++    mov     al, [rsi]
++    test    al, al
++    jz      .f_next
++    inc     rsi
++    cmp     al, ','
++    jne     .sk
++.f_next:
++    inc     r12d
++    jmp     .f_lp
++.f_end:
++    ; closing literal '}' as pseudo field nf
++    mov     rdx, r12
++    shl     rdx, 4
++    mov     [rbx + rdx], r13d
++    mov     dword [rbx + rdx + 4], 1
++    lea     rdi, [rel gb_lit]
++    mov     byte [rdi + r13], '}'
++    mov     [rel gb_nf], r12d
++    ; report
++    mov     edi, 1
++    lea     rsi, [rel gmsg_json_on]
++    call    write_cstr
++    mov     edi, 1
++    mov     esi, [rel gb_nf]
++    call    write_u64
++    mov     edi, 1
++    lea     rsi, [rel gmsg_fields]
++    call    write_cstr
++    pop     r15
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; eax = 1 if C strings rsi == rdi
++gb_streq:
++    xor     ecx, ecx
++.lp:
++    mov     al, [rsi + rcx]
++    cmp     al, [rdi + rcx]
++    jne     .ne
++    test    al, al
++    jz      .eq
++    inc     ecx
++    jmp     .lp
++.eq:
++    mov     eax, 1
++    ret
++.ne:
++    xor     eax, eax
++    ret
++
++; ----------------------------------------------------------------------------
++; uint64 gb_json_feed(uint64 st in rax, uint8 b in ecx) -> rax = new state,
++; or rax = -1 if b is not allowed. State packing:
++;   bits 0-7 field, 8-15 phase, 16-31 pos (bit 31 = "space used"), 32-63 alive
++;   phase 0 literal, 1 value start, 2 string, 3 date, 4 enum, 5 number,
++;         6 null, 7 done
++; Clobbers rdx, rsi, rdi, r8, r9, r10, r11.
++; ----------------------------------------------------------------------------
++gb_json_feed:
++.refeed:
++    movzx   r8d, al                     ; field
++    mov     r9, rax
++    shr     r9, 8
++    movzx   r9d, r9b                    ; phase
++    mov     r10, rax
++    shr     r10, 16
++    and     r10d, 0xFFFF                ; pos (+flag bit 15)
++    mov     r11, rax
++    shr     r11, 32                     ; alive
++    lea     rsi, [rel gb_fields]
++    mov     rdx, r8
++    shl     rdx, 4
++    add     rsi, rdx                    ; rsi = field entry
++    cmp     r9d, 0
++    je      .ph0
++    cmp     r9d, 1
++    je      .ph1
++    cmp     r9d, 2
++    je      .ph2
++    cmp     r9d, 3
++    je      .ph3
++    cmp     r9d, 4
++    je      .ph4
++    cmp     r9d, 5
++    je      .ph5
++    cmp     r9d, 6
++    je      .ph6
++    jmp     .rej
++
++.ph0:                                   ; literal
++    cmp     cl, ' '
++    jne     .ph0_cmp
++    mov     edx, r10d
++    and     edx, 0x7FFF
++    cmp     edx, 1
++    jne     .rej
++    test    r8d, r8d
++    jz      .rej
++    cmp     r8d, [rel gb_nf]
++    je      .rej
++    test    r10d, 0x8000
++    jnz     .rej
++    or      r10d, 0x8000
++    jmp     .pack
++.ph0_cmp:
++    mov     edx, r10d
++    and     edx, 0x7FFF
++    lea     rdi, [rel gb_lit]
++    mov     r9d, [rsi]                  ; lit_off
++    add     rdi, r9
++    cmp     cl, [rdi + rdx]
++    jne     .rej
++    inc     edx
++    and     r10d, 0x8000
++    or      r10d, edx
++    cmp     edx, [rsi + 4]
++    jb      .pack0
++    ; literal complete
++    xor     r10d, r10d
++    cmp     r8d, [rel gb_nf]
++    je      .to_done
++    mov     r9d, 1
++    jmp     .pack
++.to_done:
++    mov     r9d, 7
++    jmp     .pack
++.pack0:
++    xor     r9d, r9d
++    jmp     .pack
++
++.ph1:                                   ; value start
++    cmp     cl, ' '
++    jne     .ph1_v
++    test    r10d, 0x8000
++    jnz     .rej
++    or      r10d, 0x8000
++    jmp     .pack
++.ph1_v:
++    xor     r10d, r10d
++    mov     dl, [rsi + 8]               ; type
++    cmp     cl, 'n'
++    jne     .ph1_nn
++    cmp     byte [rsi + 9], 0
++    je      .rej
++    mov     r9d, 6
++    mov     r10d, 1
++    jmp     .pack
++.ph1_nn:
++    cmp     dl, 'n'
++    je      .ph1_num
++    cmp     cl, '"'
++    jne     .rej
++    cmp     dl, 's'
++    je      .ph1_s
++    cmp     dl, 'd'
++    je      .ph1_d
++    cmp     dl, 'e'
++    jne     .rej
++    movzx   ecx, byte [rsi + 10]        ; n_enum (cl no longer needed)
++    mov     r11d, 1
++    shl     r11, cl
++    dec     r11d                        ; alive = all options
++    mov     r9d, 4
++    jmp     .pack
++.ph1_s:
++    mov     r9d, 2
++    jmp     .pack
++.ph1_d:
++    mov     r9d, 3
++    jmp     .pack
++.ph1_num:
++    cmp     cl, '0'
++    jb      .rej
++    cmp     cl, '9'
++    ja      .rej
++    mov     r9d, 5
++    mov     r10d, 1
++    jmp     .pack
++
++.ph2:                                   ; string body
++    cmp     cl, '"'
++    jne     .ph2_c
++    test    r10d, r10d
++    jz      .rej
++    jmp     .next_field
++.ph2_c:
++    cmp     cl, 0x20
++    jb      .rej
++    cmp     cl, '\'
++    je      .rej
++    cmp     r10d, GB_SMAX
++    jae     .rej
++    inc     r10d
++    jmp     .pack
++
++.ph3:                                   ; date body YYYY-MM-DD
++    cmp     r10d, 10
++    je      .ph3_q
++    cmp     r10d, 4
++    je      .ph3_dash
++    cmp     r10d, 7
++    je      .ph3_dash
++    cmp     cl, '0'
++    jb      .rej
++    mov     dl, '9'
++    cmp     r10d, 5
++    jne     .ph3_a
++    mov     dl, '1'
++.ph3_a:
++    cmp     r10d, 8
++    jne     .ph3_b
++    mov     dl, '3'
++.ph3_b:
++    cmp     cl, dl
++    ja      .rej
++    inc     r10d
++    jmp     .pack
++.ph3_dash:
++    cmp     cl, '-'
++    jne     .rej
++    inc     r10d
++    jmp     .pack
++.ph3_q:
++    cmp     cl, '"'
++    jne     .rej
++    jmp     .next_field
++
++.ph4:                                   ; enum body
++    movzx   edx, byte [rsi + 10]        ; n_enum
++    mov     edi, [rsi + 12]             ; enum_first
++    lea     rsi, [rel gb_enum_tab]
++    lea     rsi, [rsi + rdi*8]          ; this field's options
++    lea     rdi, [rel gb_enum_buf]
++    cmp     cl, '"'
++    je      .ph4_end
++    xor     r9d, r9d                    ; new alive
++    push    rbx
++    xor     ebx, ebx
++.ph4_lp:
++    cmp     ebx, edx
++    jae     .ph4_lp_done
++    bt      r11d, ebx
++    jnc     .ph4_nx
++    cmp     r10d, [rsi + rbx*8 + 4]     ; pos < len ?
++    jae     .ph4_nx
++    mov     eax, [rsi + rbx*8]
++    add     rax, r10
++    cmp     cl, [rdi + rax]
++    jne     .ph4_nx
++    bts     r9d, ebx
++.ph4_nx:
++    inc     ebx
++    jmp     .ph4_lp
++.ph4_lp_done:
++    pop     rbx
++    test    r9d, r9d
++    jz      .rej
++    mov     r11d, r9d
++    inc     r10d
++    mov     r9d, 4
++    jmp     .pack
++.ph4_end:
++    push    rbx
++    xor     ebx, ebx
++.ph4e_lp:
++    cmp     ebx, edx
++    jae     .ph4e_no
++    bt      r11d, ebx
++    jnc     .ph4e_nx
++    cmp     r10d, [rsi + rbx*8 + 4]
++    je      .ph4e_yes
++.ph4e_nx:
++    inc     ebx
++    jmp     .ph4e_lp
++.ph4e_no:
++    pop     rbx
++    jmp     .rej
++.ph4e_yes:
++    pop     rbx
++    jmp     .next_field
++
++.ph5:                                   ; number body
++    cmp     cl, '0'
++    jb      .ph5_end
++    cmp     cl, '9'
++    ja      .ph5_end
++    cmp     r10d, 9
++    jae     .rej
++    inc     r10d
++    mov     r9d, 5
++    jmp     .pack
++.ph5_end:                               ; number finished: re-feed b as literal
++    inc     r8d
++    mov     eax, r8d                    ; phase 0, pos 0, alive 0
++    jmp     .refeed
++
++.ph6:                                   ; null
++    lea     rdi, [rel gs_null]
++    cmp     cl, [rdi + r10]
++    jne     .rej
++    inc     r10d
++    cmp     r10d, 4
++    jb      .pack6
++    jmp     .next_field
++.pack6:
++    mov     r9d, 6
++    jmp     .pack
++
++.next_field:
++    inc     r8d
++    xor     r9d, r9d
++    xor     r10d, r10d
++    xor     r11d, r11d
++.pack:
++    mov     eax, r11d
++    shl     rax, 16
++    or      rax, r10
++    shl     rax, 8
++    or      rax, r9
++    shl     rax, 8
++    or      rax, r8
++    ret
++.rej:
++    mov     rax, -1
++    ret
++
++; ----------------------------------------------------------------------------
++; int gb_tok_ok(uint64 tok in rdi) -> eax = 1 if tok keeps the output valid,
++; rax state not changed globally. Result state in gb_tmp_st.
++; ----------------------------------------------------------------------------
++gb_tok_ok:
++    push    rbx
++    push    r12
++    push    r13
++    lea     rbx, [rel g_ctx]
++    mov     rax, [rel gb_jst]
++    cmp     rdi, GB_SPECIAL
++    jb      .normal
++    ; special ids: only EOS, only when the object is complete
++    cmp     ah, 7
++    jne     .no
++    cmp     rdi, [rbx + CTX_EOS_1]
++    je      .yes
++    cmp     rdi, [rbx + CTX_EOS_2]
++    je      .yes
++    jmp     .no
++.normal:
++    mov     rcx, [rbx + CTX_TOK_OFFS_PTR]
++    mov     r12d, [rcx + rdi*4]
++    mov     r13d, [rcx + rdi*4 + 4]
++    cmp     r13d, r12d
++    jbe     .no
++    add     r12, [rbx + CTX_TOK_BYTES_PTR]
++    add     r13, [rbx + CTX_TOK_BYTES_PTR]
++.b_lp:
++    movzx   ecx, byte [r12]
++    call    gb_json_feed
++    cmp     rax, -1
++    je      .no
++    inc     r12
++    cmp     r12, r13
++    jb      .b_lp
++    mov     [rel gb_tmp_st], rax
++.yes:
++    mov     eax, 1
++    jmp     .ret
++.no:
++    xor     eax, eax
++.ret:
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; void gb_json_mask(void): logits[id] = -inf for every id that breaks the schema
++gb_json_mask:
++    push    rbx
++    push    r12
++    push    r13
++    lea     rax, [rel g_ctx]
++    mov     r12, [rax + CTX_BUF_LOGITS]
++    mov     r13, [rax + CTX_VOCAB_SIZE]
++    xor     ebx, ebx
++.lp:
++    cmp     rbx, r13
++    jae     .done
++    mov     rdi, rbx
++    call    gb_tok_ok
++    test    eax, eax
++    jnz     .nx
++    mov     dword [r12 + rbx*4], 0xFF800000   ; -inf
++    inc     qword [rel gb_cnt_masked]
++.nx:
++    inc     rbx
++    jmp     .lp
++.done:
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; void gb_json_advance(uint64 tok in rdi)
++gb_json_advance:
++    lea     rax, [rel g_ctx]
++    cmp     rdi, GB_SPECIAL
++    jae     .ret
++    sub     rsp, 8
++    call    gb_tok_ok
++    add     rsp, 8
++    test    eax, eax
++    jz      .bad
++    mov     rax, [rel gb_tmp_st]
++    mov     [rel gb_jst], rax
++.ret:
++    ret
++.bad:
++    inc     dword [rel gb_cnt_bad]
++    ret
++
++; void gb_print_stats(void)
++gb_print_stats:
++    sub     rsp, 8
++    mov     edi, 1
++    call    gb_print_spec
++.nospec:
++    cmp     dword [rel gb_json], 0
++    je      .ret
++    mov     edi, 1
++    lea     rsi, [rel gmsg_json0]
++    call    write_cstr
++    mov     rax, [rel gb_jst]
++    movzx   esi, ah
++    mov     edi, 1
++    call    write_u64
++    mov     edi, 1
++    lea     rsi, [rel gmsg_json1]
++    call    write_cstr
++    mov     edi, 1
++    mov     esi, [rel gb_cnt_bad]
++    call    write_u64
++    mov     edi, 1
++    lea     rsi, [rel msg_nl]
++    call    write_cstr
++.ret:
++    add     rsp, 8
++    ret
++
++section .rodata
++gkey_json:      db "json", 0
++gkey_schema:    db "schema", 0
++gkey_spec:      db "spec", 0
++gkey_spec_k:    db "spec_k", 0
++gkey_spec_n:    db "spec_n", 0
++gs_name_filter: db "filter", 0
++gs_name_ticket: db "ticket", 0
++gs_filter:      db "parish:e:Kingston|St. Andrew|St. Catherine|St. Thomas|Portland|St. Mary|St. Ann|Trelawny|St. James|Hanover|Westmoreland|St. Elizabeth|Manchester|Clarendon|any,status:e:pending|approved|rejected|any,date_from:d?,date_to:d?", 0
++gs_ticket:      db "category:e:billing|technical|account|complaint|other,priority:e:low|medium|high,summary:s", 0
++gs_null:        db "null"
++gmsg_json_on:   db "[json] constrained output on, fields=", 0
++gmsg_fields:    db 10, 0
++gmsg_json0:     db "[json] final_phase=", 0
++gmsg_json1:     db " (7 = object closed) bad_tokens=", 0
++gmsg_spec_off:  db "[spec] disabled (needs greedy temp=0, json=0, no bio flags, batch buffers)", 10, 0
++
++section .data
++align 4
++
++section .bss
++alignb 8
++gb_jst:         resq 1
++gb_tmp_st:      resq 1
++gb_cnt_masked:  resq 1
++gb_json:        resd 1
++gb_spec:        resd 1
++gb_nf:          resd 1
++gb_cnt_bad:     resd 1
++alignb 16
++gb_fields:      resb 16 * (GB_MAXF + 1)
++gb_enum_tab:    resb 8 * GB_MAXE
++gb_lit:         resb 512
++gb_enum_buf:    resb 1024
++gb_schema_src:  resb 512
++section .text
++
++%include "gb22_spec.inc"
+diff --git a/02-baremetal-os/kernel.asm b/02-baremetal-os/kernel.asm
+index 8568731..d9d9b57 100644
+--- a/02-baremetal-os/kernel.asm
++++ b/02-baremetal-os/kernel.asm
+@@ -48,6 +48,10 @@ extern transformer_forward
+ extern tok_build_chat_prompt
+ extern tok_write_stdout
+ extern argmax_f32
++extern transformer_forward_batch
++extern gb_batch_ensure
++extern gbb_logits
++extern gbs_log
+ extern sample_top_p
+ 
+ extern str_len
+@@ -140,6 +144,10 @@ kernel_main:
+ .cmd_copied:
+     call    parse_cmdline
+ .no_cmdline:
++    cmp     dword [rel gb_json], 0      ; [GB22] compile the JSON schema once
++    je      .gb_nojson
++    call    gb_json_compile
++.gb_nojson:
+     call    bio_router_apply            ; [BIO-HOOK] router=1: classify question, set think/budget (no-op when router=0)
+ 
+     ; Locate .asmbin Multiboot module (flags bit 3 = 0x08, mods_count >= 1)
+@@ -596,6 +604,8 @@ run_inference:
+     mov     rdi, r12
+     call    bio_begin_request
+ .bio_nobegin:
++    mov     qword [rel gb_jst], 0       ; [GB22] JSON state: field 0, literal, pos 0
++    mov     dword [rel gb_cnt_bad], 0
+     call    timer_ns
+     mov     [rel tm_prefill_start], rax
+ 
+@@ -645,6 +655,8 @@ run_inference:
+     mov     dword [rsp], 0              ; last_tok_unfed = 0
+     xor     r15d, r15d                  ; n_gen = 0
+     mov     rbx, [rel opt_max_tok]
++    cmp     dword [rel gb_spec], 0      ; [GB22] prompt-lookup speculative decoding
++    jne     .spec_begin
+ .decode_lp:
+     call    check_reboot_key            ; Ctrl-R / BREAK works mid-generation
+     cmp     r15, rbx
+@@ -683,6 +695,171 @@ run_inference:
+     call    bio_on_token
+     jmp     .decode_lp
+ 
++
++    ; ======================================================================
++    ; [GB22] SPECULATIVE DECODE (prompt lookup, greedy, exact)
++    ; r14 = current token (chosen, not yet emitted / fed), r13 = its position
++    ; ======================================================================
++.spec_begin:
++    mov     dword [rel gb_spec_on], 0
++    mov     qword [rel gb_cnt_pass], 0
++    mov     qword [rel gb_cnt_vpass], 0
++    mov     qword [rel gb_cnt_draft], 0
++    mov     qword [rel gb_cnt_acc], 0
++    mov     qword [rel gb_cnt_emit], 0
++    cmp     dword [rel opt_temp], 0
++    jne     .spec_off
++    cmp     dword [rel gb_json], 0
++    jne     .spec_off
++    cmp     dword [rel bio_any], 0
++    jne     .spec_off
++    call    gb_batch_ensure
++    test    rax, rax
++    jnz     .spec_off
++    mov     dword [rel gb_spec_on], 1
++    ; history = this turn's prompt tokens
++    mov     qword [rel gb_hlen], 0
++    xor     ecx, ecx
++.sp_h:
++    cmp     rcx, r12
++    jae     .spec_top
++    mov     rax, [rbp + CTX_BUF_PROMPT]
++    mov     edi, [rax + rcx*4]
++    push    rcx
++    push    rcx
++    call    gb_hist_push
++    pop     rcx
++    pop     rcx
++    inc     rcx
++    jmp     .sp_h
++.spec_off:
++    mov     edi, 1
++    lea     rsi, [rel gmsg_spec_off]
++    call    write_cstr
++    jmp     .decode_lp
++
++.spec_top:
++    call    check_reboot_key
++    cmp     r15, rbx
++    jae     .decode_done
++    cmp     r14, [rbp + CTX_EOS_1]
++    je      .decode_done
++    cmp     r14, [rbp + CTX_EOS_2]
++    je      .decode_done
++    mov     rax, [rbp + CTX_BUF_GEN]
++    mov     [rax + r15*4], r14d
++    inc     r15
++    inc     qword [rel gb_cnt_emit]
++    mov     edi, r14d
++    call    gb_hist_push
++    mov     rdi, r14
++    call    tok_write_stdout
++    cmp     r15, rbx
++    jae     .decode_done_unfed
++    cmp     r13, [rbp + CTX_MAX_SEQ]
++    jae     .decode_done
++    ; kmax = min(spec_k, max_tok - n_gen, max_seq - 1 - pos)
++    mov     edx, [rel gb_spec_k]
++    mov     rax, rbx
++    sub     rax, r15
++    cmp     rdx, rax
++    jbe     .sk1
++    mov     rdx, rax
++.sk1:
++    mov     rax, [rbp + CTX_MAX_SEQ]
++    dec     rax
++    sub     rax, r13
++    cmp     rdx, rax
++    jbe     .sk2
++    mov     rdx, rax
++.sk2:
++    test    rdx, rdx
++    jz      .spec_single
++    lea     rdi, [rel gb_hist]
++    mov     rsi, [rel gb_hlen]
++    mov     ecx, [rel gb_spec_n]
++    lea     r8, [rel gb_vtoks + 4]
++    call    gb_find_draft
++    test    rax, rax
++    jz      .spec_single
++    mov     [rel gb_k], rax
++    add     [rel gb_cnt_draft], rax
++    inc     qword [rel gb_cnt_pass]
++    inc     qword [rel gb_cnt_vpass]
++    mov     [rel gb_vtoks], r14d
++    mov     [rel gb_pos0], r13
++    lea     rdi, [rel gb_vtoks]
++    lea     rsi, [rax + 1]
++    mov     rdx, r13
++    call    transformer_forward_batch
++    ; verify: greedy token after each position
++    mov     qword [rel gb_a], 0
++.sv_lp:
++    mov     rdi, [rel gb_a]
++    imul    rdi, [rel gbs_log]
++    add     rdi, [rel gbb_logits]
++    mov     rsi, [rbp + CTX_VOCAB_SIZE]
++    call    argmax_f32
++    mov     rcx, [rel gb_a]
++    cmp     rcx, [rel gb_k]
++    jae     .sv_bonus
++    lea     rdx, [rel gb_vtoks]
++    mov     edx, [rdx + rcx*4 + 4]
++    cmp     rax, rdx
++    jne     .sv_bonus
++    inc     qword [rel gb_a]
++    jmp     .sv_lp
++.sv_bonus:
++    mov     [rel gb_bonus], rax
++    mov     rax, [rel gb_a]
++    add     [rel gb_cnt_acc], rax
++    ; emit the accepted drafts (already in the KV cache)
++    xor     ecx, ecx
++.se_lp:
++    cmp     rcx, [rel gb_a]
++    jae     .se_done
++    lea     rdx, [rel gb_vtoks]
++    mov     r14d, [rdx + rcx*4 + 4]
++    mov     r13, [rel gb_pos0]
++    lea     r13, [r13 + rcx + 1]        ; position of this token
++    cmp     r14, [rbp + CTX_EOS_1]
++    je      .decode_done
++    cmp     r14, [rbp + CTX_EOS_2]
++    je      .decode_done
++    mov     rax, [rbp + CTX_BUF_GEN]
++    mov     [rax + r15*4], r14d
++    inc     r15
++    inc     qword [rel gb_cnt_emit]
++    push    rcx
++    push    rcx
++    mov     edi, r14d
++    call    gb_hist_push
++    mov     rdi, r14
++    call    tok_write_stdout
++    pop     rcx
++    pop     rcx
++    cmp     r15, rbx
++    jae     .decode_done_unfed          ; re-fed at r13 with logits, same values
++    inc     rcx
++    jmp     .se_lp
++.se_done:
++    mov     r13, [rel gb_pos0]
++    add     r13, [rel gb_a]
++    inc     r13
++    mov     r14, [rel gb_bonus]
++    jmp     .spec_top
++
++.spec_single:
++    inc     qword [rel gb_cnt_pass]
++    mov     rdi, r14
++    mov     rsi, r13
++    mov     edx, 1
++    call    transformer_forward
++    inc     r13
++    call    pick_next_token
++    mov     r14, rax
++    jmp     .spec_top
++
+ .bio_act:                               ; 1 = reflex abstain, 2 = stop here
+     cmp     dword [rel bio_action], 1
+     jne     .bio_act_stop
+@@ -865,6 +1042,7 @@ run_inference:
+     je      .bio_nostats
+     call    bio_print_stats
+ .bio_nostats:
++    call    gb_print_stats              ; [GB22] spec / json counters (no-op if off)
+ 
+     ; Optional boot-to-first-token line (batch mode)
+     cmp     dword [rel cur_show_ttft], 0
+@@ -909,6 +1087,9 @@ run_inference:
+ ; uint64 pick_next_token(void) -> rax
+ ; ----------------------------------------------------------------------------
+ pick_next_token:
++    cmp     dword [rel gb_json], 0      ; [GB22] constrained JSON: mask, pick, advance
++    jne     .json
++.core:
+     lea     rax, [rel g_ctx]
+     vmovss  xmm0, [rel opt_temp]
+     vxorps  xmm1, xmm1, xmm1
+@@ -924,6 +1105,16 @@ pick_next_token:
+     vmovss  xmm1, [rel opt_topp]
+     lea     rcx, [rel opt_rng]
+     jmp     sample_top_p
++.json:
++    push    rbx
++    call    gb_json_mask
++    call    .core
++    mov     rbx, rax
++    mov     rdi, rax
++    call    gb_json_advance
++    mov     rax, rbx
++    pop     rbx
++    ret
+ 
+ ; ----------------------------------------------------------------------------
+ ; void write_tok_csv(const uint32 *toks in rdi, uint64 count in rsi)
+@@ -1533,6 +1724,9 @@ parse_cmdline:
+     jmp     .tok_lp
+ 
+ .chk_bio:                               ; [BIO-HOOK] sparse/reflex/sentinel/signal/sleep keys
++    call    gb22_parse_kv               ; [GB22] json/schema/spec keys
++    test    eax, eax
++    jnz     .tok_lp
+     call    bio_parse_kv
+     jmp     .tok_lp
+ 
+@@ -1691,3 +1885,4 @@ g_line_buf:       resb LINE_BUF_SIZE
+ 
+ %include "bio_os.inc"
+ %include "bio_router.inc"
++%include "gb22.inc"
+diff --git a/02-baremetal-os/smp.asm b/02-baremetal-os/smp.asm
+index e155ac4..aa8417b 100644
+--- a/02-baremetal-os/smp.asm
++++ b/02-baremetal-os/smp.asm
+@@ -34,6 +34,13 @@ section .text
+ global smp_init
+ global tp_shutdown
+ global tp_matmul_q8_0
++global tp_matmul_q8_0_batch
++extern gb_quant_batch
++extern matmul_q8_0_range_batch
++extern gb_bnb
++extern gb_bM
++extern gb_xw
++extern gb_xs
+ %if FAST_Q8
+ global tp_gqa_attn
+ %endif
+@@ -618,10 +625,17 @@ ap_entry64:
+     test    rcx, rcx
+     jz      .run_attn
+ %endif
++    cmp     dword [rel tp_batch], 0     ; [GB22] batched verify matmul
++    jne     .run_batch
+     mov     r8,  r14                    ; r0
+     mov     r9,  r15                    ; r1
+     call    matmul_q8_0_range
+     jmp     .job_done
++.run_batch:
++    mov     r8,  r14
++    mov     r9,  r15
++    call    matmul_q8_0_range_batch
++    jmp     .job_done
+ %if FAST_Q8
+ .run_attn:
+     mov     rcx, r14                    ; h0
+@@ -760,6 +774,98 @@ tp_matmul_q8_0:
+     xor     r8d, r8d                    ; r0 = 0
+     jmp     matmul_q8_0_range
+ 
++
++; ----------------------------------------------------------------------------
++; [GB22] void tp_matmul_q8_0_batch(const void *W, const float *X, float *out,
++;                                  uint64 M, uint64 K, uint64 x_stride_bytes)
++; gb_bnb tokens: X[t] = X + t*x_stride, out[t] = out + t*M*4.
++; Each token is quantized with the unchanged quantize_x_q8_0 code and multiplied
++; with the unchanged row kernel -> bit-identical to gb_bnb single matmuls.
++; ----------------------------------------------------------------------------
++tp_matmul_q8_0_batch:
++    push    rbx
++    push    rbp
++    push    r12
++    push    r13
++    push    r14
++    push    r15
++    sub     rsp, 8
++    mov     r12, rdi                    ; W
++    mov     r13, rsi                    ; X
++    mov     r14, rdx                    ; out
++    mov     r15, rcx                    ; M
++    mov     rbp, r8                     ; K
++    mov     [rsp], r9                   ; x stride
++    mov     rdi, r13
++    mov     rsi, rbp
++    mov     rdx, r9
++    call    gb_quant_batch
++.q_done:
++    lea     rax, [r15*4]
++    mov     [rel gb_bM], rax
++    mov     rax, [rel tp_n_threads]
++    cmp     rax, 1
++    jg      .multi
++    mov     rdi, r12
++    mov     rdx, r14
++    mov     rcx, rbp
++    xor     r8d, r8d
++    mov     r9, r15
++    call    matmul_q8_0_range_batch
++    jmp     .ret
++.multi:
++    mov     rbx, rax                    ; n_threads
++    mov     [rel tp_W], r12
++    mov     [rel tp_x], r13
++    mov     [rel tp_out], r14
++    mov     [rel tp_M], r15
++    mov     [rel tp_K], rbp
++    mov     dword [rel tp_batch], 1
++    mov     r13d, 1
++    lock xadd dword [rel tp_gen], r13d
++    inc     r13d                        ; new gen
++    ; BSP slice [0, ceil(M/N))
++    mov     rax, r15
++    lea     rax, [rax + rbx - 1]
++    xor     edx, edx
++    div     rbx
++    test    rax, rax
++    jz      .wait
++    mov     rdi, r12
++    mov     rdx, r14
++    mov     rcx, rbp
++    xor     r8d, r8d
++    mov     r9, rax
++    call    matmul_q8_0_range_batch
++.wait:
++    lea     rdi, [rel tp_done_arr]
++    mov     rcx, 1
++.w_tid:
++    cmp     rcx, rbx
++    jae     .w_done
++    mov     rdx, rcx
++    shl     rdx, 6
++.w_spin:
++    cmp     dword [rdi + rdx], r13d
++    je      .w_next
++    pause
++    jmp     .w_spin
++.w_next:
++    inc     rcx
++    jmp     .w_tid
++.w_done:
++    lfence
++    mov     dword [rel tp_batch], 0
++.ret:
++    add     rsp, 8
++    pop     r15
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbp
++    pop     rbx
++    ret
++
+ %if FAST_Q8
+ ; ----------------------------------------------------------------------------
+ ; void tp_gqa_attn(uint64 layer_kv_base, uint64 pos, uint64 scale_gqa_packed,
+@@ -903,6 +1009,7 @@ tp_done_arr:       resb OS_MAX_CPUS * 64
+ alignb 64
+ g_smp_apic_base:   resq 1
+ g_smp_total_cpus:  resd 1
++tp_batch:          resd 1
+ g_smp_online_cpus: resd 1
+ smp_next_tid:      resd 1
+ n_ap_ids:          resd 1
+diff --git a/Makefile b/Makefile
+index 162ed4b..7817176 100644
+--- a/Makefile
++++ b/Makefile
+@@ -130,10 +130,10 @@ $(BUILD):
+ $(FAST_Q8_STAMP): | $(BUILD)
+ 	rm -f $(BUILD)/.cfg_* $(BUILD)/.fast_q8_* && touch $@
+ 
+-$(BUILD)/%.o: $(SHARED_DIR)/%.asm $(SHARED_DIR)/bio.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
++$(BUILD)/%.o: $(SHARED_DIR)/%.asm $(SHARED_DIR)/gb22_batch.inc $(SHARED_DIR)/gb22_mmbatch.inc $(SHARED_DIR)/bio.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
+ 	$(NASM) $(AFLAGS) $< -o $@
+ 
+-$(BUILD)/main.o: $(P1_DIR)/main.asm $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
++$(BUILD)/main.o: $(P1_DIR)/main.asm $(SHARED_DIR)/gb22_spec.inc $(SHARED_DIR)/gb22_json_cli.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
+ 	$(NASM) $(AFLAGS) $< -o $@
+ 
+ $(BUILD)/test_math.o: $(P1_DIR)/test_math.asm $(SHARED_DIR)/constants.inc $(FAST_Q8_STAMP) | $(BUILD)
+@@ -155,7 +155,7 @@ check: $(TARGET)
+ $(OS_BUILD):
+ 	mkdir -p $(OS_BUILD)
+ 
+-$(OS_BUILD)/%.o: $(P2_DIR)/%.asm $(P2_DIR)/os_constants.inc $(P2_DIR)/bio_os.inc $(P2_DIR)/bio_router.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
++$(OS_BUILD)/%.o: $(P2_DIR)/%.asm $(P2_DIR)/os_constants.inc $(P2_DIR)/bio_os.inc $(P2_DIR)/bio_router.inc $(P2_DIR)/gb22.inc $(SHARED_DIR)/gb22_spec.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+ $(OS_BUILD)/fbcon.o: $(P2_DIR)/font8x8.inc
+@@ -163,13 +163,13 @@ $(OS_BUILD)/fbcon.o: $(P2_DIR)/font8x8.inc
+ $(OS_BUILD)/math.o: $(SHARED_DIR)/math.asm $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+-$(OS_BUILD)/matmul.o: $(SHARED_DIR)/$(MATMUL_SRC).asm $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
++$(OS_BUILD)/matmul.o: $(SHARED_DIR)/$(MATMUL_SRC).asm $(SHARED_DIR)/gb22_mmbatch.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+ $(OS_BUILD)/tokenizer.o: $(SHARED_DIR)/tokenizer.asm $(SHARED_DIR)/constants.inc | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+-$(OS_BUILD)/transformer.o: $(SHARED_DIR)/transformer.asm $(SHARED_DIR)/bio.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
++$(OS_BUILD)/transformer.o: $(SHARED_DIR)/transformer.asm $(SHARED_DIR)/gb22_batch.inc $(SHARED_DIR)/bio.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+ $(OS_ELF64): $(OS_OBJS) $(P2_DIR)/linker.ld
+diff --git a/scripts/gb22_vm.py b/scripts/gb22_vm.py
+new file mode 100644
+index 0000000..08c4542
+--- /dev/null
++++ b/scripts/gb22_vm.py
+@@ -0,0 +1,47 @@
++#!/usr/bin/env python3
++"""GB-22 launcher: QEMU TCG only (KVM is broken on this box; never use -accel kvm)."""
++import os, re, subprocess, time, json, sys
++QEMU = "/usr/bin/qemu-system-x86_64"
++MODEL = "/workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin"   # read-only use
++KDEF = "/workspace/llm-asm-gb22/build-gb22/asm-llm-os.elf"
++PF = re.compile(r"prefill: (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s\)")
++DC = re.compile(r"decode : (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s")
++RT = re.compile(r"\[bio\] router type=(\w+) budget=(\d+) think=(\d)")
++GEN = re.compile(r"PROMPT_TOKENS:[\d,]*\n(.*?)\nGEN_TOKENS:([\d,]*)", re.S)
++SPEC = re.compile(r"\[spec\] passes=(\d+) drafted=(\d+) accepted=(\d+) emitted=(\d+)")
++JS = re.compile(r"\[json\] (.*)")
++
++def run_vm(prompt, n, flags=None, timeout=900, kernel=KDEF, raw=1, tag="x"):
++    flags = flags or {}
++    log = f"/tmp/gb22_{os.getpid()}_{tag}.log"
++    if os.path.exists(log): os.remove(log)
++    app = f'prompt="{prompt}" max_tokens={n} ctx=1024 think=0 shutdown=1 print_tokens=1 raw={raw}'
++    for k, v in flags.items(): app += f" {k}={v}"
++    cmd = [QEMU, "-accel", "tcg,thread=multi", "-cpu", "Nehalem", "-m", "1G", "-smp", "2",
++           "-kernel", kernel, "-initrd", MODEL, "-append", app,
++           "-display", "none", "-no-reboot", "-serial", f"file:{log}", "-monitor", "none",
++           "-device", "isa-debug-exit,iobase=0x501,iosize=0x02"]
++    t0 = time.time()
++    p = subprocess.run(["timeout", str(timeout)] + cmd, capture_output=True)
++    wall = time.time() - t0
++    s = open(log, errors="replace").read().replace("\r", "") if os.path.exists(log) else ""
++    r = {"wall_s": round(wall, 2), "ok": "GEN_TOKENS" in s, "rc": p.returncode, "text": "", "gen_ids": []}
++    m = GEN.search(s)
++    if m:
++        r["text"] = m[1]; r["gen_ids"] = [int(x) for x in m[2].split(",") if x]
++    m = PF.search(s)
++    if m: r.update(prompt_tokens=int(m[1]), prefill_ms=float(m[2]), prefill_tps=float(m[3]))
++    m = DC.search(s)
++    if m: r.update(gen_tokens=int(m[1]), decode_ms=float(m[2]), decode_tps=float(m[3]))
++    m = RT.search(s)
++    if m: r["router"] = {"type": m[1], "budget": int(m[2]), "think": int(m[3])}
++    m = SPEC.search(s)
++    if m: r["spec"] = dict(zip(["passes", "drafted", "accepted", "emitted"], map(int, m.groups())))
++    r["json_lines"] = JS.findall(s)
++    r["serial_tail"] = s[-1500:]
++    return r
++
++if __name__ == "__main__":
++    pr = sys.argv[1]; n = int(sys.argv[2]); fl = dict(a.split("=", 1) for a in sys.argv[3:])
++    raw = int(fl.pop("raw", "1"))
++    print(json.dumps(run_vm(pr, n, fl, raw=raw), indent=1))
+diff --git a/scripts/quick.py b/scripts/quick.py
+new file mode 100644
+index 0000000..618ae13
+--- /dev/null
++++ b/scripts/quick.py
+@@ -0,0 +1,15 @@
++import sys, json
++sys.path.insert(0, "/workspace/llm-asm-gb22/scripts")
++sys.path.insert(0, "/workspace/llm-asm-vm/bench")
++from gb22_vm import run_vm
++from run_bench import TEMPLATE
++which = sys.argv[1]
++if which == "smoke":
++    r = run_vm(TEMPLATE.format(q="What is the capital of France?"), 16, {}, tag="smoke")
++elif which == "spec0":
++    r = run_vm(TEMPLATE.format(q="What is the capital of France?"), 16, {"router": "0"}, tag="s0")
++elif which == "spec1":
++    r = run_vm(TEMPLATE.format(q="What is the capital of France?"), 16, {"router": "0", "spec": "1"}, tag="s1")
++elif which == "json1":
++    r = run_vm("Today is 2026-12-05. Convert this request into a JSON search filter with keys parish, status, date_from, date_to: applications from St. Catherine last month still pending", 64, {"json": "1"}, raw=0, tag="j1")
++print(json.dumps({k: v for k, v in r.items() if k != "serial_tail"}, indent=0)); print(r["serial_tail"][-900:])
+diff --git a/scripts/spec_prompts.py b/scripts/spec_prompts.py
+new file mode 100644
+index 0000000..154d334
+--- /dev/null
++++ b/scripts/spec_prompts.py
+@@ -0,0 +1,13 @@
++# GB-22 spec test prompts: made-up data only
++COPY = [
++ ("c1", "Passage: The Ministry of Health opened the new Spanish Town clinic on 14 March 2026. The clinic serves St. Catherine residents from 8 am to 6 pm on weekdays and has 12 doctors and 30 nurses. Question: Using the passage, when did the clinic open, what hours does it serve, and how many doctors and nurses does it have? Answer in full sentences copying the passage wording."),
++ ("c2", "Passage: Form PDI-7 must be filed within 30 days of a change of address. Late filings attract a fee of 2,500 dollars. Applicants may file online, at the parish office, or by post. Question: According to the passage, what is the filing deadline, what is the late fee, and how can applicants file? Answer using the passage wording."),
++ ("c3", "Extract the sender name, address, parish, phone number and reference number from this letter, one per line as field: value. Letter: Dear Sir, my name is Marcia Brown of 12 Hope Road, St. Andrew. I am writing about my application reference EMS-2026-0457. Please call me at 876-555-0142. Regards, Marcia Brown."),
++ ("c4", "Rewrite this notice exactly, but replace the word Monday with Tuesday. Notice: The St. James tax office will be closed on Monday 7 December 2026 for staff training. Services will resume on Monday 14 December 2026 at 8:30 am. Online payments remain available during the closure."),
++ ("c5", "Context: Employees get 15 days of paid vacation per year. Unused vacation days can be carried over for up to 12 months. Sick leave is 10 days per year and needs a doctor note after 2 consecutive days. Question: How many vacation days do employees get, can unused days be carried over, and when is a doctor note needed? Answer from the context."),
++]
++FREE = [
++ ("f1", "Write a short poem about the sea in Jamaica."),
++ ("f2", "Explain in three sentences why the sky is blue."),
++ ("f3", "Give three tips for saving money on groceries."),
++]
+diff --git a/scripts/test_json.py b/scripts/test_json.py
+new file mode 100644
+index 0000000..4b81d47
+--- /dev/null
++++ b/scripts/test_json.py
+@@ -0,0 +1,70 @@
++#!/usr/bin/env python3
++"""GB-22 test (a): constrained JSON, json=1 vs json=0, 10 made-up filter requests.
++QEMU TCG only. Each prompt runs json=0 and json=1 at the same time (paired), router=0 for both."""
++import json, sys, re, concurrent.futures as cf
++sys.path.insert(0, "/workspace/llm-asm-gb22/scripts")
++from gb22_vm import run_vm
++OUT = "/workspace/llm-asm-gb22/results/json_test.jsonl"
++INSTR = ("Today is 2026-12-05. Convert the request into a JSON search filter with keys parish, "
++         "status (pending, approved, rejected or any), date_from and date_to (YYYY-MM-DD or null). "
++         "Reply with JSON only. Request: ")
++N = None
++CASES = [
++ ("j01", "applications from St. Catherine last month still pending", {"parish": ["St. Catherine"], "status": ["pending"], "date_from": ["2026-11-01"], "date_to": ["2026-11-30"]}),
++ ("j02", "approved applications in Kingston since 1 October 2026", {"parish": ["Kingston"], "status": ["approved"], "date_from": ["2026-10-01"], "date_to": [N, "2026-12-05"]}),
++ ("j03", "rejected requests from Manchester between 2026-09-01 and 2026-09-30", {"parish": ["Manchester"], "status": ["rejected"], "date_from": ["2026-09-01"], "date_to": ["2026-09-30"]}),
++ ("j04", "all pending files in St. James", {"parish": ["St. James"], "status": ["pending"], "date_from": [N], "date_to": [N]}),
++ ("j05", "approved applications from Portland this year", {"parish": ["Portland"], "status": ["approved"], "date_from": ["2026-01-01"], "date_to": [N, "2026-12-05", "2026-12-31"]}),
++ ("j06", "anything from Westmoreland submitted in August 2026, any status", {"parish": ["Westmoreland"], "status": ["any"], "date_from": ["2026-08-01"], "date_to": ["2026-08-31"]}),
++ ("j07", "pending applications from St. Ann received after 15 November 2026", {"parish": ["St. Ann"], "status": ["pending"], "date_from": ["2026-11-15", "2026-11-16"], "date_to": [N, "2026-12-05"]}),
++ ("j08", "rejected applications in Clarendon from January to March 2026", {"parish": ["Clarendon"], "status": ["rejected"], "date_from": ["2026-01-01"], "date_to": ["2026-03-31"]}),
++ ("j09", "approved ones for St. Elizabeth on 2 December 2026", {"parish": ["St. Elizabeth"], "status": ["approved"], "date_from": ["2026-12-02"], "date_to": ["2026-12-02"]}),
++ ("j10", "all applications in Hanover, any status, any date", {"parish": ["Hanover"], "status": ["any"], "date_from": [N], "date_to": [N]}),
++]
++KEYS = ["parish", "status", "date_from", "date_to"]
++CUT = "\n[cut at max_tokens"
++
++def parse(text):
++    t = text.split(CUT)[0].strip()
++    strict = None
++    try:
++        o = json.loads(t)
++        if isinstance(o, dict): strict = o
++    except Exception: pass
++    lenient = strict
++    if lenient is None:
++        m = re.search(r"\{.*?\}", t, re.S)
++        if m:
++            try:
++                o = json.loads(m.group(0))
++                if isinstance(o, dict): lenient = o
++            except Exception: pass
++    return t, strict, lenient
++
++def schema_ok(o):
++    return o is not None and list(o.keys()) == KEYS
++
++def one(case, js):
++    cid, req, exp = case
++    r = run_vm(INSTR + req, 80, {"router": "0", "json": str(js)}, raw=0, tag=f"{cid}_j{js}")
++    t, strict, lenient = parse(r["text"])
++    fields = {k: (lenient is not None and lenient.get(k, "MISSING") in exp[k]) for k in KEYS}
++    return {"id": cid, "json": js, "request": req, "text": t, "strict_valid_json": strict is not None,
++            "schema_exact": schema_ok(strict), "lenient_parse": lenient is not None,
++            "fields_correct": fields, "n_fields_correct": sum(fields.values()),
++            "gen_tokens": r.get("gen_tokens"), "decode_tps": r.get("decode_tps"), "decode_ms": r.get("decode_ms"),
++            "prompt_tokens": r.get("prompt_tokens"), "prefill_tps": r.get("prefill_tps"), "wall_s": r["wall_s"],
++            "ok": r["ok"], "json_lines": r["json_lines"], "label": "valid" if r["ok"] else "invalid",
++            "serial_tail": r["serial_tail"][-700:]}
++
++if __name__ == "__main__":
++    only = sys.argv[1:] or None
++    for case in CASES:
++        if only and case[0] not in only: continue
++        with cf.ThreadPoolExecutor(2) as ex:
++            rows = list(ex.map(lambda js: one(case, js), [0, 1]))
++        for row in rows:
++            with open(OUT, "a") as f: f.write(json.dumps(row) + "\n")
++            print(row["id"], "json=%d" % row["json"], "strict=%s" % row["strict_valid_json"], "fields=%d/4" % row["n_fields_correct"],
++                  "tps=%s" % row["decode_tps"], "gen=%s" % row["gen_tokens"], repr(row["text"][:120]), flush=True)
++    print("JSON_DONE", flush=True)
+diff --git a/scripts/test_json_ticket.py b/scripts/test_json_ticket.py
+new file mode 100644
+index 0000000..c11098a
+--- /dev/null
++++ b/scripts/test_json_ticket.py
+@@ -0,0 +1,40 @@
++#!/usr/bin/env python3
++"""GB-22 test (a, extra): ticket schema, prompt WITHOUT 'JSON only' wording, json=0 vs json=1 paired, router=0."""
++import json, sys, re, concurrent.futures as cf
++sys.path.insert(0, "/workspace/llm-asm-gb22/scripts")
++from gb22_vm import run_vm
++OUT = "/workspace/llm-asm-gb22/results/json_ticket_extra.jsonl"
++INSTR = "Classify this help-desk message with a category (billing, technical, account, complaint or other), a priority (low, medium or high) and a one-line summary, as JSON with keys category, priority, summary. Message: "
++CASES = [
++ ("t1", "I was charged twice for my October water bill and need one charge reversed.", {"category": ["billing"], "priority": ["medium", "high"]}),
++ ("t2", "The online portal shows error 500 every time I try to upload my documents.", {"category": ["technical"], "priority": ["medium", "high"]}),
++ ("t3", "Please change the email address on my account to my new work address.", {"category": ["account"], "priority": ["low", "medium"]}),
++]
++KEYS = ["category", "priority", "summary"]
++def one(case, js):
++    cid, msg, exp = case
++    r = run_vm(INSTR + msg, 80, {"router": "0", "json": str(js), "schema": "ticket"}, raw=0, tag=f"{cid}_j{js}")
++    t = r["text"].split("\n[cut at max_tokens")[0].strip()
++    strict = None
++    try:
++        o = json.loads(t); strict = o if isinstance(o, dict) else None
++    except Exception: pass
++    len_ = strict
++    if len_ is None:
++        m = re.search(r"\{.*?\}", t, re.S)
++        if m:
++            try: len_ = json.loads(m.group(0))
++            except Exception: pass
++    f = {k: (len_ is not None and len_.get(k) in v) for k, v in exp.items()}
++    return {"id": cid, "json": js, "text": t, "strict_valid_json": strict is not None,
++            "schema_exact": strict is not None and list(strict.keys()) == KEYS, "lenient_parse": len_ is not None,
++            "fields_correct": f, "gen_tokens": r.get("gen_tokens"), "decode_tps": r.get("decode_tps"),
++            "wall_s": r["wall_s"], "ok": r["ok"], "label": "valid" if r["ok"] else "invalid", "serial_tail": r["serial_tail"][-500:]}
++if __name__ == "__main__":
++    for case in CASES:
++        with cf.ThreadPoolExecutor(2) as ex:
++            rows = list(ex.map(lambda js: one(case, js), [0, 1]))
++        for row in rows:
++            with open(OUT, "a") as fh: fh.write(json.dumps(row) + "\n")
++            print(row["id"], row["json"], row["strict_valid_json"], row["fields_correct"], row["gen_tokens"], row["decode_tps"], repr(row["text"][:140]), flush=True)
++    print("TICKET_DONE", flush=True)
+diff --git a/scripts/test_spec.py b/scripts/test_spec.py
+new file mode 100644
+index 0000000..95b3672
+--- /dev/null
++++ b/scripts/test_spec.py
+@@ -0,0 +1,70 @@
++#!/usr/bin/env python3
++"""GB-22 test (b): prompt-lookup speculative decoding.
++  tcg    : QEMU TCG kernel, spec=0 vs spec=1 run as a concurrent pair per prompt, router=0, 48 tokens
++  native : same engine code built as the Linux CLI (AVX2 build, runs on the box CPU), 128 tokens, 3 reps"""
++import json, sys, re, subprocess, statistics, time, concurrent.futures as cf
++sys.path.insert(0, "/workspace/llm-asm-gb22/scripts")
++from gb22_vm import run_vm, MODEL
++from spec_prompts import COPY, FREE
++R = "/workspace/llm-asm-gb22/results"
++NAT = "/workspace/llm-asm-gb22/build-native/asm-llm"
++
++def tcg():
++    out = f"{R}/spec_tcg.jsonl"
++    for kind, items in (("copy", COPY), ("free", FREE)):
++        for pid, p in items:
++            def one(sp):
++                fl = {"router": "0"}
++                if sp: fl["spec"] = "1"
++                r = run_vm(p, 48, fl, raw=0, tag=f"{pid}_s{sp}")
++                return {"id": pid, "kind": kind, "spec": sp, "gen_ids": r["gen_ids"], "text": r["text"],
++                        "gen_tokens": r.get("gen_tokens"), "decode_ms": r.get("decode_ms"), "decode_tps": r.get("decode_tps"),
++                        "prompt_tokens": r.get("prompt_tokens"), "wall_s": r["wall_s"], "spec_stats": r.get("spec"), "ok": r["ok"],
++                        "serial_tail": r["serial_tail"][-600:]}
++            with cf.ThreadPoolExecutor(2) as ex:
++                a, b = ex.map(one, [0, 1])
++            same = a["gen_ids"] == b["gen_ids"] and a["ok"] and b["ok"]
++            for row in (a, b):
++                row["identical_to_greedy"] = same
++                row["label"] = "valid" if (row["ok"] and same) else "invalid"
++                with open(out, "a") as f: f.write(json.dumps(row) + "\n")
++            print(pid, kind, "identical=%s" % same, "base_tps=%s" % a["decode_tps"], "spec_tps=%s" % b["decode_tps"], b["spec_stats"], flush=True)
++    print("TCG_DONE", flush=True)
++
++DC = re.compile(r"decode : (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s")
++SP = re.compile(r"\[spec\] passes=(\d+) drafted=(\d+) accepted=(\d+) emitted=(\d+) verify_passes=(\d+)")
++GT = re.compile(r"GEN_TOKENS:([\d,]*)")
++def nat_run(p, extra, n=128, t=4):
++    cmd = [NAT, "-m", MODEL, "-p", p, "-n", str(n), "-t", str(t), "--print-tokens"] + extra
++    pr = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
++    e = pr.stderr
++    m = DC.search(e); g = GT.search(e); s = SP.search(e)
++    return {"gen_ids": [int(x) for x in g[1].split(",") if x] if g else None,
++            "gen_tokens": int(m[1]) if m else None, "decode_ms": float(m[2]) if m else None,
++            "decode_tps": float(m[3]) if m else None,
++            "spec": dict(zip(["passes", "drafted", "accepted", "emitted", "verify_passes"], map(int, s.groups()))) if s else None,
++            "text": pr.stdout}
++
++def native(reps=3, threads=4, k=4):
++    out = f"{R}/spec_native.jsonl"
++    nat_run("warmup", [], 8, threads)
++    for kind, items in (("copy", COPY), ("free", FREE)):
++        for pid, p in items:
++            base = [nat_run(p, [], 128, threads) for _ in range(reps)]
++            spec = [nat_run(p, ["--spec", "--spec-k", str(k)], 128, threads) for _ in range(reps)]
++            ids = base[0]["gen_ids"]
++            same = all(x["gen_ids"] == ids for x in base + spec) and ids is not None
++            bt = statistics.median(x["decode_ms"] for x in base); st = statistics.median(x["decode_ms"] for x in spec)
++            row = {"id": pid, "kind": kind, "threads": threads, "spec_k": k, "reps": reps, "gen_tokens": base[0]["gen_tokens"],
++                   "identical_to_greedy": same, "base_decode_ms_median": bt, "spec_decode_ms_median": st,
++                   "base_tps_median": statistics.median(x["decode_tps"] for x in base),
++                   "spec_tps_median": statistics.median(x["decode_tps"] for x in spec),
++                   "speedup_decode_wall": round(bt / st, 3), "spec_stats": spec[0]["spec"],
++                   "text": base[0]["text"][:300], "label": "valid" if same else "invalid"}
++            with open(out, "a") as f: f.write(json.dumps(row) + "\n")
++            print(pid, kind, "identical=%s" % same, "base=%.1f tok/s spec=%.1f tok/s speedup=%.2fx" % (row["base_tps_median"], row["spec_tps_median"], row["speedup_decode_wall"]), row["spec_stats"], flush=True)
++    print("NATIVE_DONE", flush=True)
++
++if __name__ == "__main__":
++    if sys.argv[1] == "tcg": tcg()
++    else: native(int(sys.argv[2]) if len(sys.argv) > 2 else 3, int(sys.argv[3]) if len(sys.argv) > 3 else 4, int(sys.argv[4]) if len(sys.argv) > 4 else 4)
+diff --git a/shared/gb22_batch.inc b/shared/gb22_batch.inc
+new file mode 100644
+index 0000000..86dd028
+--- /dev/null
++++ b/shared/gb22_batch.inc
+@@ -0,0 +1,501 @@
++; ============================================================================
++; gb22_batch.inc - [GB22] batched forward pass for speculative-decoding verify.
++;
++; transformer_forward_batch(toks, nb, pos0) runs nb consecutive tokens
++; (positions pos0 .. pos0+nb-1) through all layers in ONE pass:
++;   - every weight matmul is a single tp_matmul_q8_0_batch call (weights are
++;     streamed once per row chunk for all nb tokens),
++;   - all nb tokens' K/V are written to the cache first, then each token's
++;     attention runs over positions <= its own (causal),
++;   - logits for all nb positions land in gbb_logits[t * vocab].
++; Per token the arithmetic is the SAME code in the SAME order as
++; transformer_forward, so each position's logits are bit-identical to the
++; sequential path (checked end to end: spec=1 vs spec=0 GEN_TOKENS).
++; ============================================================================
++%define GB_MAXB 8
++
++section .text
++global transformer_forward_batch
++global gb_batch_ensure
++global gbb_logits
++global gbs_log
++extern tp_matmul_q8_0_batch
++extern gb_bnb
++
++; int64 gb_batch_ensure(void) -> 0 ok, -1 out of memory
++gb_batch_ensure:
++    cmp     dword [rel gbb_ready], 0
++    jne     .ok
++    push    rbx
++    push    r12
++    push    r13
++    lea     rbx, [rel g_ctx]
++    mov     rax, [rbx + CTX_DIM]
++    shl     rax, 2
++    mov     [rel gbs_x], rax
++    mov     [rel gbs_xb], rax
++    mov     rax, [rbx + CTX_Q_DIM]
++    add     rax, [rbx + CTX_KV_DIM]
++    add     rax, [rbx + CTX_KV_DIM]
++    shl     rax, 2
++    mov     [rel gbs_qkv], rax
++    mov     rax, [rbx + CTX_Q_DIM]
++    shl     rax, 2
++    mov     [rel gbs_atto], rax
++    mov     rax, [rbx + CTX_HIDDEN_DIM]
++    shl     rax, 3
++    mov     [rel gbs_gu], rax
++    mov     rax, [rbx + CTX_VOCAB_SIZE]
++    shl     rax, 2
++    add     rax, 63
++    and     rax, -64
++    mov     [rel gbs_log], rax
++    mov     rax, [rbx + CTX_HEAD_DIM]
++    shl     rax, 3
++    mov     [rel gbs_cs], rax
++    mov     [rel gbs_cs2], rax
++    ; allocate GB_MAXB rows of each buffer
++    lea     r12, [rel gbs_x]            ; stride table
++    lea     r13, [rel gbb_x]            ; pointer table (same order)
++    xor     ebx, ebx
++.al_lp:
++    cmp     ebx, 8
++    jae     .al_done
++    mov     rdi, [r12 + rbx*8]
++    imul    rdi, GB_MAXB
++    add     rdi, 64
++    call    sys_mmap_anon
++    test    rax, rax
++    js      .oom
++    mov     [r13 + rbx*8], rax
++    inc     ebx
++    jmp     .al_lp
++.al_done:
++    mov     dword [rel gbb_ready], 1
++    pop     r13
++    pop     r12
++    pop     rbx
++.ok:
++    xor     eax, eax
++    ret
++.oom:
++    pop     r13
++    pop     r12
++    pop     rbx
++    mov     rax, -1
++    ret
++
++; helper: rax = base[t] where base table entry %1, stride %2, token in r12
++%macro GBPTR 3                          ; dst, gbb_ptr, gbs_stride
++    mov     %1, r12
++    imul    %1, [rel %3]
++    add     %1, [rel %2]
++%endmacro
++
++; ----------------------------------------------------------------------------
++; void transformer_forward_batch(const uint32 *toks, uint64 nb, uint64 pos0)
++; ----------------------------------------------------------------------------
++transformer_forward_batch:
++    push    rbx
++    push    rbp
++    push    r12
++    push    r13
++    push    r14
++    push    r15
++    sub     rsp, 152
++    ; [rsp+0] pos0, [8] nb, [16] l, [24..104] layer tensor ptrs (same as
++    ; transformer_forward), [112] att_scale, [116] gqa, [120] layer_kv_base,
++    ; [128] toks, [136] saved BUF_Q, [144] saved BUF_ATT_OUT
++    mov     [rsp + 0], rdx
++    mov     [rsp + 8], rsi
++    mov     [rsp + 128], rdi
++    mov     [rel gb_bnb], esi
++    lea     rbx, [rel g_ctx]
++
++    mov     rax, [rbx + CTX_HEAD_DIM]
++    vcvtsi2ss xmm0, xmm0, rax
++    vsqrtss xmm0, xmm0, xmm0
++    vmovss  xmm1, [rel t_one]
++    vdivss  xmm1, xmm1, xmm0
++    vmovss  [rsp + 112], xmm1
++    mov     rax, [rbx + CTX_N_HEADS]
++    xor     edx, edx
++    div     qword [rbx + CTX_N_KV_HEADS]
++    mov     [rsp + 116], eax
++
++    ; 1+2. embeddings and RoPE tables per token
++    xor     r12d, r12d
++.e_lp:
++    cmp     r12, [rsp + 8]
++    jae     .e_done
++    mov     rax, [rbx + CTX_DIM]
++    mov     ecx, [rbx + CTX_SCALE_SHIFT]
++    mov     rdx, rax
++    shr     rdx, cl
++    add     rdx, rax
++    mov     rcx, [rsp + 128]
++    mov     edi, [rcx + r12*4]
++    imul    rdi, rdx
++    add     rdi, [rbx + CTX_EMB_PTR]
++    GBPTR   rsi, gbb_x, gbs_x
++    mov     rdx, rax
++    call    dequant_row_q8_0
++    GBPTR   rdi, gbb_cos, gbs_cs
++    GBPTR   rsi, gbb_sin, gbs_cs
++    mov     rdx, [rbx + CTX_BUF_INV_FREQ]
++    mov     rcx, [rbx + CTX_HEAD_DIM]
++    shr     rcx, 1
++    mov     r8, [rsp + 0]
++    add     r8, r12
++    call    compute_rope_cs
++    inc     r12
++    jmp     .e_lp
++.e_done:
++    mov     qword [rsp + 16], 0
++
++.layer_lp:
++    mov     rax, [rsp + 16]
++    cmp     rax, [rbx + CTX_N_LAYERS]
++    jae     .layers_done
++    imul    rax, [rbx + CTX_LAYER_STRIDE]
++    add     rax, [rbx + CTX_LAYERS_PTR]
++    mov     [rsp + 24], rax             ; in_norm
++    mov     rcx, [rbx + CTX_DIM]
++    shl     rcx, 2
++    add     rax, rcx
++    mov     [rsp + 32], rax             ; q_norm
++    mov     rcx, [rbx + CTX_HEAD_DIM]
++    shl     rcx, 2
++    add     rax, rcx
++    mov     [rsp + 40], rax             ; k_norm
++    add     rax, rcx
++    mov     [rsp + 48], rax             ; post_norm
++    mov     rcx, [rbx + CTX_DIM]
++    shl     rcx, 2
++    add     rax, rcx
++    mov     ecx, [rbx + CTX_SCALE_SHIFT]
++    mov     r12, [rbx + CTX_DIM]
++    mov     r13, r12
++    shr     r13, cl
++    add     r12, r13
++    ALIGN64 rax
++    mov     [rsp + 56], rax             ; q_proj
++    mov     rcx, [rbx + CTX_Q_DIM]
++    imul    rcx, r12
++    add     rax, rcx
++    ALIGN64 rax
++    mov     [rsp + 64], rax             ; k_proj
++    mov     rcx, [rbx + CTX_KV_DIM]
++    imul    rcx, r12
++    add     rax, rcx
++    ALIGN64 rax
++    mov     [rsp + 72], rax             ; v_proj
++    add     rax, rcx
++    ALIGN64 rax
++    mov     [rsp + 80], rax             ; o_proj
++    mov     ecx, [rbx + CTX_SCALE_SHIFT]
++    mov     r13, [rbx + CTX_Q_DIM]
++    mov     rdx, r13
++    shr     rdx, cl
++    add     r13, rdx
++    imul    r13, [rbx + CTX_DIM]
++    add     rax, r13
++    ALIGN64 rax
++    mov     [rsp + 88], rax             ; gate_proj
++    mov     rcx, [rbx + CTX_HIDDEN_DIM]
++    imul    rcx, r12
++    add     rax, rcx
++    ALIGN64 rax
++    mov     [rsp + 96], rax             ; up_proj
++    add     rax, rcx
++    ALIGN64 rax
++    mov     [rsp + 104], rax            ; down_proj
++
++    ; 3a. input RMSNorm per token
++    xor     r12d, r12d
++.n1_lp:
++    cmp     r12, [rsp + 8]
++    jae     .n1_done
++    GBPTR   rdi, gbb_xb, gbs_x
++    GBPTR   rsi, gbb_x, gbs_x
++    mov     rdx, [rsp + 24]
++    mov     rcx, [rbx + CTX_DIM]
++    vmovss  xmm0, [rbx + CTX_RMS_EPS]
++    call    rmsnorm_avx2
++    inc     r12
++    jmp     .n1_lp
++.n1_done:
++    ; 3b. fused QKV, all tokens in one matmul
++    mov     rdi, [rsp + 56]
++    mov     rsi, [rel gbb_xb]
++    mov     rdx, [rel gbb_qkv]
++    mov     rcx, [rbx + CTX_Q_DIM]
++    add     rcx, [rbx + CTX_KV_DIM]
++    add     rcx, [rbx + CTX_KV_DIM]
++    mov     r8,  [rbx + CTX_DIM]
++    mov     r9,  [rel gbs_x]
++    call    tp_matmul_q8_0_batch
++
++    ; 3c/3d. QK-norm + RoPE per token
++    mov     r15, [rbx + CTX_HEAD_DIM]
++    shl     r15, 2                      ; head_bytes
++    xor     r12d, r12d
++.qk_lp:
++    cmp     r12, [rsp + 8]
++    jae     .qk_done
++    GBPTR   r14, gbb_qkv, gbs_qkv       ; q of token t
++    mov     rbp, r14
++    mov     r13, [rbx + CTX_N_HEADS]
++.qn_lp:
++    mov     rdi, rbp
++    mov     rsi, rbp
++    mov     rdx, [rsp + 32]
++    mov     rcx, [rbx + CTX_HEAD_DIM]
++    vmovss  xmm0, [rbx + CTX_RMS_EPS]
++    call    rmsnorm_avx2
++    add     rbp, r15
++    dec     r13
++    jnz     .qn_lp
++    mov     r13, [rbx + CTX_N_KV_HEADS] ; rbp now = k of token t
++.kn_lp:
++    mov     rdi, rbp
++    mov     rsi, rbp
++    mov     rdx, [rsp + 40]
++    mov     rcx, [rbx + CTX_HEAD_DIM]
++    vmovss  xmm0, [rbx + CTX_RMS_EPS]
++    call    rmsnorm_avx2
++    add     rbp, r15
++    dec     r13
++    jnz     .kn_lp
++    mov     rdi, r14
++    GBPTR   rsi, gbb_cos, gbs_cs
++    GBPTR   rdx, gbb_sin, gbs_cs
++    mov     rcx, [rbx + CTX_N_HEADS]
++    mov     r8,  [rbx + CTX_HEAD_DIM]
++    call    rope_apply_avx2
++    mov     rdi, [rbx + CTX_Q_DIM]
++    shl     rdi, 2
++    add     rdi, r14
++    GBPTR   rsi, gbb_cos, gbs_cs
++    GBPTR   rdx, gbb_sin, gbs_cs
++    mov     rcx, [rbx + CTX_N_KV_HEADS]
++    mov     r8,  [rbx + CTX_HEAD_DIM]
++    call    rope_apply_avx2
++    inc     r12
++    jmp     .qk_lp
++.qk_done:
++
++    ; 3e. K/V of all tokens -> cache[l, kv_h, pos0+t, :]
++    mov     rax, [rsp + 16]
++    imul    rax, [rbx + CTX_MAX_SEQ]
++    imul    rax, [rbx + CTX_KV_DIM]
++    shl     rax, 2
++    mov     [rsp + 120], rax
++    xor     r12d, r12d
++.kv_lp:
++    cmp     r12, [rsp + 8]
++    jae     .kv_done
++    mov     r14, [rbx + CTX_HEAD_DIM]
++    shl     r14, 2
++    mov     r15, [rbx + CTX_MAX_SEQ]
++    imul    r15, r14
++    mov     rcx, [rsp + 0]
++    add     rcx, r12
++    imul    rcx, r14
++    mov     rax, [rsp + 120]
++    add     rax, rcx
++    mov     rdi, [rbx + CTX_BUF_K_CACHE]
++    add     rdi, rax
++    mov     rdx, [rbx + CTX_BUF_V_CACHE]
++    add     rdx, rax
++    GBPTR   rsi, gbb_qkv, gbs_qkv
++    mov     rax, [rbx + CTX_Q_DIM]
++    shl     rax, 2
++    add     rsi, rax                    ; k_t
++    mov     r8, [rbx + CTX_KV_DIM]
++    shl     r8, 2
++    add     r8, rsi                     ; v_t
++    mov     r13, [rbx + CTX_N_KV_HEADS]
++.kvh_lp:
++    xor     r9d, r9d
++.kvc_lp:
++    cmp     r9, r14
++    jae     .kvh_next
++%if SSE2
++    movups  xmm0, [rsi + r9]
++    movups  xmm2, [rsi + r9 + 16]
++    movups  xmm1, [r8 + r9]
++    movups  xmm3, [r8 + r9 + 16]
++    movups  [rdi + r9], xmm0
++    movups  [rdi + r9 + 16], xmm2
++    movups  [rdx + r9], xmm1
++    movups  [rdx + r9 + 16], xmm3
++%else
++    vmovups ymm0, [rsi + r9]
++    vmovups ymm1, [r8 + r9]
++    vmovups [rdi + r9], ymm0
++    vmovups [rdx + r9], ymm1
++%endif
++    add     r9, 32
++    jmp     .kvc_lp
++.kvh_next:
++    add     rsi, r14
++    add     r8,  r14
++    add     rdi, r15
++    add     rdx, r15
++    dec     r13
++    jnz     .kvh_lp
++    inc     r12
++    jmp     .kv_lp
++.kv_done:
++
++    ; 3f. attention per token (causal: token t sees positions <= pos0+t)
++    mov     rax, [rbx + CTX_BUF_Q]
++    mov     [rsp + 136], rax
++    mov     rax, [rbx + CTX_BUF_ATT_OUT]
++    mov     [rsp + 144], rax
++    xor     r12d, r12d
++.at_lp:
++    cmp     r12, [rsp + 8]
++    jae     .at_done
++    GBPTR   rax, gbb_qkv, gbs_qkv
++    mov     [rbx + CTX_BUF_Q], rax
++    GBPTR   rax, gbb_atto, gbs_atto
++    mov     [rbx + CTX_BUF_ATT_OUT], rax
++    mov     rdi, [rsp + 120]
++    mov     rsi, [rsp + 0]
++    add     rsi, r12
++    mov     edx, [rsp + 116]
++    shl     rdx, 32
++    mov     eax, [rsp + 112]
++    or      rdx, rax
++    mov     rcx, [rbx + CTX_N_HEADS]
++    call    tp_gqa_attn
++    inc     r12
++    jmp     .at_lp
++.at_done:
++    mov     rax, [rsp + 136]
++    mov     [rbx + CTX_BUF_Q], rax
++    mov     rax, [rsp + 144]
++    mov     [rbx + CTX_BUF_ATT_OUT], rax
++
++    ; 3g. o_proj (batched) + residual + post-norm per token
++    mov     rdi, [rsp + 80]
++    mov     rsi, [rel gbb_atto]
++    mov     rdx, [rel gbb_xb]
++    mov     rcx, [rbx + CTX_DIM]
++    mov     r8,  [rbx + CTX_Q_DIM]
++    mov     r9,  [rel gbs_atto]
++    call    tp_matmul_q8_0_batch
++    xor     r12d, r12d
++.r1_lp:
++    cmp     r12, [rsp + 8]
++    jae     .r1_done
++    GBPTR   rdi, gbb_x, gbs_x
++    GBPTR   rsi, gbb_xb, gbs_x
++    mov     rdx, [rbx + CTX_DIM]
++    call    vec_add_avx2
++    GBPTR   rdi, gbb_xb, gbs_x
++    GBPTR   rsi, gbb_x, gbs_x
++    mov     rdx, [rsp + 48]
++    mov     rcx, [rbx + CTX_DIM]
++    vmovss  xmm0, [rbx + CTX_RMS_EPS]
++    call    rmsnorm_avx2
++    inc     r12
++    jmp     .r1_lp
++.r1_done:
++    ; 3h. gate+up (batched), SwiGLU per token, down (batched), residual
++    mov     rdi, [rsp + 88]
++    mov     rsi, [rel gbb_xb]
++    mov     rdx, [rel gbb_gu]
++    mov     rcx, [rbx + CTX_HIDDEN_DIM]
++    add     rcx, rcx
++    mov     r8,  [rbx + CTX_DIM]
++    mov     r9,  [rel gbs_x]
++    call    tp_matmul_q8_0_batch
++    xor     r12d, r12d
++.sw_lp:
++    cmp     r12, [rsp + 8]
++    jae     .sw_done
++    GBPTR   rdi, gbb_gu, gbs_gu
++    mov     rsi, [rbx + CTX_HIDDEN_DIM]
++    shl     rsi, 2
++    add     rsi, rdi
++    mov     rdx, [rbx + CTX_HIDDEN_DIM]
++    call    silu_mul_avx2
++    inc     r12
++    jmp     .sw_lp
++.sw_done:
++    mov     rdi, [rsp + 104]
++    mov     rsi, [rel gbb_gu]
++    mov     rdx, [rel gbb_xb]
++    mov     rcx, [rbx + CTX_DIM]
++    mov     r8,  [rbx + CTX_HIDDEN_DIM]
++    mov     r9,  [rel gbs_gu]
++    call    tp_matmul_q8_0_batch
++    xor     r12d, r12d
++.r2_lp:
++    cmp     r12, [rsp + 8]
++    jae     .r2_done
++    GBPTR   rdi, gbb_x, gbs_x
++    GBPTR   rsi, gbb_xb, gbs_x
++    mov     rdx, [rbx + CTX_DIM]
++    call    vec_add_avx2
++    inc     r12
++    jmp     .r2_lp
++.r2_done:
++    inc     qword [rsp + 16]
++    jmp     .layer_lp
++
++.layers_done:
++    xor     r12d, r12d
++.fn_lp:
++    cmp     r12, [rsp + 8]
++    jae     .fn_done
++    GBPTR   rdi, gbb_x, gbs_x
++    mov     rsi, rdi
++    mov     rdx, [rbx + CTX_FINAL_NORM_PTR]
++    mov     rcx, [rbx + CTX_DIM]
++    vmovss  xmm0, [rbx + CTX_RMS_EPS]
++    call    rmsnorm_avx2
++    inc     r12
++    jmp     .fn_lp
++.fn_done:
++    mov     rdi, [rbx + CTX_EMB_PTR]
++    mov     rsi, [rel gbb_x]
++    mov     rdx, [rel gbb_logits]
++    mov     rcx, [rbx + CTX_VOCAB_SIZE]
++    mov     r8,  [rbx + CTX_DIM]
++    mov     r9,  [rel gbs_x]
++    call    tp_matmul_q8_0_batch
++    mov     dword [rel gb_bnb], 0
++
++    add     rsp, 152
++    pop     r15
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbp
++    pop     rbx
++    ret
++
++section .bss
++alignb 8
++gbs_x:      resq 1                      ; stride table (order matches gbb_*)
++gbs_xb:     resq 1
++gbs_qkv:    resq 1
++gbs_atto:   resq 1
++gbs_gu:     resq 1
++gbs_log:    resq 1
++gbs_cs:     resq 1
++gbs_cs2:    resq 1
++gbb_x:      resq 1
++gbb_xb:     resq 1
++gbb_qkv:    resq 1
++gbb_atto:   resq 1
++gbb_gu:     resq 1
++gbb_logits: resq 1
++gbb_cos:    resq 1
++gbb_sin:    resq 1
++gbb_ready:  resd 1
++section .text
+diff --git a/shared/gb22_json_cli.inc b/shared/gb22_json_cli.inc
+new file mode 100644
+index 0000000..d4b4952
+--- /dev/null
++++ b/shared/gb22_json_cli.inc
+@@ -0,0 +1,594 @@
++; gb22_json_cli.inc - [API] constrained JSON for the Linux CLI (extracted from 02-baremetal-os/gb22.inc: compile, feed, tok_ok, mask, advance). Compile banner goes to stderr.
++%define GB_SPECIAL   151643
++%define GB_MAXF      8
++%define GB_MAXE      64
++%define GB_SMAX      48
++section .text
++; void gb_json_compile(void) - schema text -> field table + literals.
++; Called once after the cmdline is parsed (only if json=1).
++; ----------------------------------------------------------------------------
++gb_json_compile:
++    push    rbx
++    push    r12
++    push    r13
++    push    r14
++    push    r15
++    lea     rsi, [rel gb_schema_src]
++    cmp     byte [rsi], 0
++    je      .use_filter
++    lea     rdi, [rel gs_name_filter]
++    call    gb_streq
++    test    eax, eax
++    jnz     .use_filter
++    lea     rsi, [rel gb_schema_src]
++    lea     rdi, [rel gs_name_ticket]
++    call    gb_streq
++    test    eax, eax
++    jz      .have_src
++    lea     rsi, [rel gs_ticket]
++    jmp     .have_src
++.use_filter:
++    lea     rsi, [rel gs_filter]
++.have_src:
++    ; rsi = schema text
++    xor     r12d, r12d                  ; field index
++    xor     r13d, r13d                  ; lit write offset
++    xor     r14d, r14d                  ; enum count
++    xor     r15d, r15d                  ; enum byte offset
++    lea     rbx, [rel gb_fields]
++.f_lp:
++    cmp     byte [rsi], 0
++    je      .f_end
++    cmp     r12d, GB_MAXF
++    jae     .f_end
++    mov     rdx, r12
++    shl     rdx, 4                      ; 16 bytes per field
++    mov     [rbx + rdx], r13d           ; lit_off
++    lea     rdi, [rel gb_lit]
++    mov     al, '{'
++    test    r12d, r12d
++    jz      .lb
++    mov     al, ','
++.lb:
++    mov     [rdi + r13], al
++    inc     r13d
++    mov     byte [rdi + r13], '"'
++    inc     r13d
++.nm:
++    mov     al, [rsi]
++    test    al, al
++    jz      .f_end
++    cmp     al, ':'
++    je      .nm_done
++    mov     [rdi + r13], al
++    inc     r13d
++    inc     rsi
++    jmp     .nm
++.nm_done:
++    inc     rsi
++    mov     byte [rdi + r13], '"'
++    inc     r13d
++    mov     byte [rdi + r13], ':'
++    inc     r13d
++    mov     eax, r13d
++    sub     eax, [rbx + rdx]
++    mov     [rbx + rdx + 4], eax        ; lit_len
++    mov     al, [rsi]                   ; type char
++    mov     [rbx + rdx + 8], al
++    inc     rsi
++    mov     byte [rbx + rdx + 9], 0
++    cmp     byte [rsi], '?'
++    jne     .nonull
++    mov     byte [rbx + rdx + 9], 1
++    inc     rsi
++.nonull:
++    mov     byte [rbx + rdx + 10], 0    ; n_enum
++    mov     [rbx + rdx + 12], r14d      ; enum_first
++    cmp     byte [rsi], ':'
++    jne     .after_opts
++    inc     rsi
++.opt_start:
++    cmp     r14d, GB_MAXE
++    jae     .after_opts
++    lea     rdi, [rel gb_enum_tab]
++    mov     [rdi + r14*8], r15d         ; option offset
++    lea     r8, [rel gb_enum_buf]
++    xor     ecx, ecx
++.opt_ch:
++    mov     al, [rsi]
++    test    al, al
++    jz      .opt_end
++    cmp     al, ','
++    je      .opt_end
++    cmp     al, '|'
++    je      .opt_end
++    cmp     al, '_'                     ; '_' in the cmdline stands for a space
++    jne     .opt_st
++    mov     al, ' '
++.opt_st:
++    mov     [r8 + r15], al
++    inc     r15d
++    inc     ecx
++    inc     rsi
++    jmp     .opt_ch
++.opt_end:
++    mov     [rdi + r14*8 + 4], ecx      ; option length
++    inc     r14d
++    inc     byte [rbx + rdx + 10]
++    cmp     byte [rsi], '|'
++    jne     .after_opts
++    inc     rsi
++    jmp     .opt_start
++.after_opts:
++    ; skip to next ',' (or end)
++.sk:
++    mov     al, [rsi]
++    test    al, al
++    jz      .f_next
++    inc     rsi
++    cmp     al, ','
++    jne     .sk
++.f_next:
++    inc     r12d
++    jmp     .f_lp
++.f_end:
++    ; closing literal '}' as pseudo field nf
++    mov     rdx, r12
++    shl     rdx, 4
++    mov     [rbx + rdx], r13d
++    mov     dword [rbx + rdx + 4], 1
++    lea     rdi, [rel gb_lit]
++    mov     byte [rdi + r13], '}'
++    mov     [rel gb_nf], r12d
++    ; report
++    mov     edi, 2
++    lea     rsi, [rel gmsg_json_on]
++    call    write_cstr
++    mov     edi, 2
++    mov     esi, [rel gb_nf]
++    call    write_u64
++    mov     edi, 2
++    lea     rsi, [rel gmsg_fields]
++    call    write_cstr
++    pop     r15
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; eax = 1 if C strings rsi == rdi
++gb_streq:
++    xor     ecx, ecx
++.lp:
++    mov     al, [rsi + rcx]
++    cmp     al, [rdi + rcx]
++    jne     .ne
++    test    al, al
++    jz      .eq
++    inc     ecx
++    jmp     .lp
++.eq:
++    mov     eax, 1
++    ret
++.ne:
++    xor     eax, eax
++    ret
++
++; ----------------------------------------------------------------------------
++; uint64 gb_json_feed(uint64 st in rax, uint8 b in ecx) -> rax = new state,
++; or rax = -1 if b is not allowed. State packing:
++;   bits 0-7 field, 8-15 phase, 16-31 pos (bit 31 = "space used"), 32-63 alive
++;   phase 0 literal, 1 value start, 2 string, 3 date, 4 enum, 5 number,
++;         6 null, 7 done
++; Clobbers rdx, rsi, rdi, r8, r9, r10, r11.
++; ----------------------------------------------------------------------------
++gb_json_feed:
++.refeed:
++    movzx   r8d, al                     ; field
++    mov     r9, rax
++    shr     r9, 8
++    movzx   r9d, r9b                    ; phase
++    mov     r10, rax
++    shr     r10, 16
++    and     r10d, 0xFFFF                ; pos (+flag bit 15)
++    mov     r11, rax
++    shr     r11, 32                     ; alive
++    lea     rsi, [rel gb_fields]
++    mov     rdx, r8
++    shl     rdx, 4
++    add     rsi, rdx                    ; rsi = field entry
++    cmp     r9d, 0
++    je      .ph0
++    cmp     r9d, 1
++    je      .ph1
++    cmp     r9d, 2
++    je      .ph2
++    cmp     r9d, 3
++    je      .ph3
++    cmp     r9d, 4
++    je      .ph4
++    cmp     r9d, 5
++    je      .ph5
++    cmp     r9d, 6
++    je      .ph6
++    jmp     .rej
++
++.ph0:                                   ; literal
++    cmp     cl, ' '
++    jne     .ph0_cmp
++    mov     edx, r10d
++    and     edx, 0x7FFF
++    cmp     edx, 1
++    jne     .rej
++    test    r8d, r8d
++    jz      .rej
++    cmp     r8d, [rel gb_nf]
++    je      .rej
++    test    r10d, 0x8000
++    jnz     .rej
++    or      r10d, 0x8000
++    jmp     .pack
++.ph0_cmp:
++    mov     edx, r10d
++    and     edx, 0x7FFF
++    lea     rdi, [rel gb_lit]
++    mov     r9d, [rsi]                  ; lit_off
++    add     rdi, r9
++    cmp     cl, [rdi + rdx]
++    jne     .rej
++    inc     edx
++    and     r10d, 0x8000
++    or      r10d, edx
++    cmp     edx, [rsi + 4]
++    jb      .pack0
++    ; literal complete
++    xor     r10d, r10d
++    cmp     r8d, [rel gb_nf]
++    je      .to_done
++    mov     r9d, 1
++    jmp     .pack
++.to_done:
++    mov     r9d, 7
++    jmp     .pack
++.pack0:
++    xor     r9d, r9d
++    jmp     .pack
++
++.ph1:                                   ; value start
++    cmp     cl, ' '
++    jne     .ph1_v
++    test    r10d, 0x8000
++    jnz     .rej
++    or      r10d, 0x8000
++    jmp     .pack
++.ph1_v:
++    xor     r10d, r10d
++    mov     dl, [rsi + 8]               ; type
++    cmp     cl, 'n'
++    jne     .ph1_nn
++    cmp     byte [rsi + 9], 0
++    je      .rej
++    mov     r9d, 6
++    mov     r10d, 1
++    jmp     .pack
++.ph1_nn:
++    cmp     dl, 'n'
++    je      .ph1_num
++    cmp     cl, '"'
++    jne     .rej
++    cmp     dl, 's'
++    je      .ph1_s
++    cmp     dl, 'd'
++    je      .ph1_d
++    cmp     dl, 'e'
++    jne     .rej
++    movzx   ecx, byte [rsi + 10]        ; n_enum (cl no longer needed)
++    mov     r11d, 1
++    shl     r11, cl
++    dec     r11d                        ; alive = all options
++    mov     r9d, 4
++    jmp     .pack
++.ph1_s:
++    mov     r9d, 2
++    jmp     .pack
++.ph1_d:
++    mov     r9d, 3
++    jmp     .pack
++.ph1_num:
++    cmp     cl, '0'
++    jb      .rej
++    cmp     cl, '9'
++    ja      .rej
++    mov     r9d, 5
++    mov     r10d, 1
++    jmp     .pack
++
++.ph2:                                   ; string body
++    cmp     cl, '"'
++    jne     .ph2_c
++    test    r10d, r10d
++    jz      .rej
++    jmp     .next_field
++.ph2_c:
++    cmp     cl, 0x20
++    jb      .rej
++    cmp     cl, '\'
++    je      .rej
++    cmp     r10d, GB_SMAX
++    jae     .rej
++    inc     r10d
++    jmp     .pack
++
++.ph3:                                   ; date body YYYY-MM-DD
++    cmp     r10d, 10
++    je      .ph3_q
++    cmp     r10d, 4
++    je      .ph3_dash
++    cmp     r10d, 7
++    je      .ph3_dash
++    cmp     cl, '0'
++    jb      .rej
++    mov     dl, '9'
++    cmp     r10d, 5
++    jne     .ph3_a
++    mov     dl, '1'
++.ph3_a:
++    cmp     r10d, 8
++    jne     .ph3_b
++    mov     dl, '3'
++.ph3_b:
++    cmp     cl, dl
++    ja      .rej
++    inc     r10d
++    jmp     .pack
++.ph3_dash:
++    cmp     cl, '-'
++    jne     .rej
++    inc     r10d
++    jmp     .pack
++.ph3_q:
++    cmp     cl, '"'
++    jne     .rej
++    jmp     .next_field
++
++.ph4:                                   ; enum body
++    movzx   edx, byte [rsi + 10]        ; n_enum
++    mov     edi, [rsi + 12]             ; enum_first
++    lea     rsi, [rel gb_enum_tab]
++    lea     rsi, [rsi + rdi*8]          ; this field's options
++    lea     rdi, [rel gb_enum_buf]
++    cmp     cl, '"'
++    je      .ph4_end
++    xor     r9d, r9d                    ; new alive
++    push    rbx
++    xor     ebx, ebx
++.ph4_lp:
++    cmp     ebx, edx
++    jae     .ph4_lp_done
++    bt      r11d, ebx
++    jnc     .ph4_nx
++    cmp     r10d, [rsi + rbx*8 + 4]     ; pos < len ?
++    jae     .ph4_nx
++    mov     eax, [rsi + rbx*8]
++    add     rax, r10
++    cmp     cl, [rdi + rax]
++    jne     .ph4_nx
++    bts     r9d, ebx
++.ph4_nx:
++    inc     ebx
++    jmp     .ph4_lp
++.ph4_lp_done:
++    pop     rbx
++    test    r9d, r9d
++    jz      .rej
++    mov     r11d, r9d
++    inc     r10d
++    mov     r9d, 4
++    jmp     .pack
++.ph4_end:
++    push    rbx
++    xor     ebx, ebx
++.ph4e_lp:
++    cmp     ebx, edx
++    jae     .ph4e_no
++    bt      r11d, ebx
++    jnc     .ph4e_nx
++    cmp     r10d, [rsi + rbx*8 + 4]
++    je      .ph4e_yes
++.ph4e_nx:
++    inc     ebx
++    jmp     .ph4e_lp
++.ph4e_no:
++    pop     rbx
++    jmp     .rej
++.ph4e_yes:
++    pop     rbx
++    jmp     .next_field
++
++.ph5:                                   ; number body
++    cmp     cl, '0'
++    jb      .ph5_end
++    cmp     cl, '9'
++    ja      .ph5_end
++    cmp     r10d, 9
++    jae     .rej
++    inc     r10d
++    mov     r9d, 5
++    jmp     .pack
++.ph5_end:                               ; number finished: re-feed b as literal
++    inc     r8d
++    mov     eax, r8d                    ; phase 0, pos 0, alive 0
++    jmp     .refeed
++
++.ph6:                                   ; null
++    lea     rdi, [rel gs_null]
++    cmp     cl, [rdi + r10]
++    jne     .rej
++    inc     r10d
++    cmp     r10d, 4
++    jb      .pack6
++    jmp     .next_field
++.pack6:
++    mov     r9d, 6
++    jmp     .pack
++
++.next_field:
++    inc     r8d
++    xor     r9d, r9d
++    xor     r10d, r10d
++    xor     r11d, r11d
++.pack:
++    mov     eax, r11d
++    shl     rax, 16
++    or      rax, r10
++    shl     rax, 8
++    or      rax, r9
++    shl     rax, 8
++    or      rax, r8
++    ret
++.rej:
++    mov     rax, -1
++    ret
++
++; ----------------------------------------------------------------------------
++; int gb_tok_ok(uint64 tok in rdi) -> eax = 1 if tok keeps the output valid,
++; rax state not changed globally. Result state in gb_tmp_st.
++; ----------------------------------------------------------------------------
++gb_tok_ok:
++    push    rbx
++    push    r12
++    push    r13
++    lea     rbx, [rel g_ctx]
++    mov     rax, [rel gb_jst]
++    cmp     rdi, GB_SPECIAL
++    jb      .normal
++    ; special ids: only EOS, only when the object is complete
++    cmp     ah, 7
++    jne     .no
++    cmp     rdi, [rbx + CTX_EOS_1]
++    je      .yes
++    cmp     rdi, [rbx + CTX_EOS_2]
++    je      .yes
++    jmp     .no
++.normal:
++    mov     rcx, [rbx + CTX_TOK_OFFS_PTR]
++    mov     r12d, [rcx + rdi*4]
++    mov     r13d, [rcx + rdi*4 + 4]
++    cmp     r13d, r12d
++    jbe     .no
++    add     r12, [rbx + CTX_TOK_BYTES_PTR]
++    add     r13, [rbx + CTX_TOK_BYTES_PTR]
++.b_lp:
++    movzx   ecx, byte [r12]
++    call    gb_json_feed
++    cmp     rax, -1
++    je      .no
++    inc     r12
++    cmp     r12, r13
++    jb      .b_lp
++    mov     [rel gb_tmp_st], rax
++.yes:
++    mov     eax, 1
++    jmp     .ret
++.no:
++    xor     eax, eax
++.ret:
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; void gb_json_mask(void): logits[id] = -inf for every id that breaks the schema
++gb_json_mask:
++    push    rbx
++    push    r12
++    push    r13
++    lea     rax, [rel g_ctx]
++    mov     r12, [rax + CTX_BUF_LOGITS]
++    mov     r13, [rax + CTX_VOCAB_SIZE]
++    xor     ebx, ebx
++.lp:
++    cmp     rbx, r13
++    jae     .done
++    mov     rdi, rbx
++    call    gb_tok_ok
++    test    eax, eax
++    jnz     .nx
++    mov     dword [r12 + rbx*4], 0xFF800000   ; -inf
++    inc     qword [rel gb_cnt_masked]
++.nx:
++    inc     rbx
++    jmp     .lp
++.done:
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; void gb_json_advance(uint64 tok in rdi)
++gb_json_advance:
++    lea     rax, [rel g_ctx]
++    cmp     rdi, GB_SPECIAL
++    jae     .ret
++    sub     rsp, 8
++    call    gb_tok_ok
++    add     rsp, 8
++    test    eax, eax
++    jz      .bad
++    mov     rax, [rel gb_tmp_st]
++    mov     [rel gb_jst], rax
++.ret:
++    ret
++.bad:
++    inc     dword [rel gb_cnt_bad]
++    ret
++
++section .rodata
++gs_name_filter: db "filter", 0
++gs_name_ticket: db "ticket", 0
++gs_filter:      db "parish:e:Kingston|St. Andrew|St. Catherine|St. Thomas|Portland|St. Mary|St. Ann|Trelawny|St. James|Hanover|Westmoreland|St. Elizabeth|Manchester|Clarendon|any,status:e:pending|approved|rejected|any,date_from:d?,date_to:d?", 0
++gs_ticket:      db "category:e:billing|technical|account|complaint|other,priority:e:low|medium|high,summary:s", 0
++gs_null:        db "null"
++gmsg_json_on:   db "[json] constrained output on, fields=", 0
++gmsg_fields:    db 10, 0
++gmsg_json0:     db "[json] final_phase=", 0
++gmsg_json1:     db " (7 = object closed) bad_tokens=", 0
++section .bss
++alignb 8
++gb_jst:         resq 1
++gb_tmp_st:      resq 1
++gb_cnt_masked:  resq 1
++gb_json:        resd 1
++gb_nf:          resd 1
++gb_cnt_bad:     resd 1
++alignb 16
++gb_fields:      resb 16 * (GB_MAXF + 1)
++gb_enum_tab:    resb 8 * GB_MAXE
++gb_lit:         resb 512
++gb_enum_buf:    resb 1024
++gb_schema_src:  resb 512
++section .text
++; void gb_print_json_stats(void) -> stderr
++gb_print_json_stats:
++    cmp     dword [rel gb_json], 0
++    je      .r
++    sub     rsp, 8
++    mov     edi, 2
++    lea     rsi, [rel gmsg_json0]
++    call    write_cstr
++    mov     rax, [rel gb_jst]
++    movzx   esi, ah
++    mov     edi, 2
++    call    write_u64
++    mov     edi, 2
++    lea     rsi, [rel gmsg_json1]
++    call    write_cstr
++    mov     edi, 2
++    mov     esi, [rel gb_cnt_bad]
++    call    write_u64
++    mov     edi, 2
++    lea     rsi, [rel msg_nl]
++    call    write_cstr
++    add     rsp, 8
++.r: ret
+diff --git a/shared/gb22_mmbatch.inc b/shared/gb22_mmbatch.inc
+new file mode 100644
+index 0000000..8a6ab87
+--- /dev/null
++++ b/shared/gb22_mmbatch.inc
+@@ -0,0 +1,120 @@
++; ============================================================================
++; gb22_mmbatch.inc - [GB22] batched Q8_0 matmul helpers (shared by the SSE2 and
++; AVX2 kernels; GB_XQ_BYTES = bytes of one quantized activation vector buffer).
++; ============================================================================
++%define GB_MAXB 8
++%define GB_CH 16
++
++; void gb_quant_batch(const float *X, uint64 K, uint64 x_stride_bytes)
++; quantizes gb_bnb vectors into gb_xw[t] / gb_xs[t] with the unchanged
++; quantize_x_q8_0 code (via its _to entry).
++gb_quant_batch:
++    push    rbx
++    push    r12
++    push    r13
++    push    r14
++    sub     rsp, 8
++    mov     r12, rdi
++    mov     r13, rsi
++    mov     r14, rdx
++    xor     ebx, ebx
++.lp:
++    cmp     ebx, [rel gb_bnb]
++    jae     .done
++    mov     rdi, rbx
++    imul    rdi, r14
++    add     rdi, r12
++    mov     rsi, r13
++    lea     r9, [rel gb_xw]
++    mov     rax, rbx
++    imul    rax, GB_XQ_BYTES
++    add     r9, rax
++    lea     r10, [rel gb_xs]
++    mov     rax, rbx
++    imul    rax, (Q8_MAX_K / 32) * 4
++    add     r10, rax
++    call    quantize_x_q8_0_to
++    inc     ebx
++    jmp     .lp
++.done:
++    add     rsp, 8
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; ----------------------------------------------------------------------------
++; void matmul_q8_0_range_batch(const void *W, float *out, uint64 K,
++;                              uint64 r0, uint64 r1)
++; rdi = W, rdx = out (token 0), rcx = K, r8 = r0, r9 = r1
++; gb_bnb tokens (quantized in gb_xw[t] / gb_xs[t]); out row stride gb_bM bytes.
++; Rows are walked in chunks of GB_CH; inside a chunk every token runs the
++; UNCHANGED single-token kernel, so each token's result is bit-identical to a
++; single-token matmul, while the chunk's weights stay hot in L1/L2 (one DRAM
++; pass over W for all tokens: the bandwidth win speculative decoding relies on).
++; ----------------------------------------------------------------------------
++matmul_q8_0_range_batch:
++    push    rbx
++    push    rbp
++    push    r12
++    push    r13
++    push    r14
++    push    r15
++    sub     rsp, 8
++    mov     r12, rdi                    ; W
++    mov     r13, rdx                    ; out
++    mov     r14, rcx                    ; K
++    mov     r15, r8                     ; c = r0
++    mov     [rsp], r9                   ; r1
++.ch_lp:
++    cmp     r15, [rsp]
++    jae     .ch_done
++    xor     ebx, ebx                    ; t = 0
++.t_lp:
++    cmp     ebx, [rel gb_bnb]
++    jae     .t_done
++    mov     rdi, r12
++    mov     rdx, rbx
++    imul    rdx, [rel gb_bM]
++    add     rdx, r13
++    mov     rcx, r14
++    mov     r8, r15
++    lea     r9, [r15 + GB_CH]
++    cmp     r9, [rsp]
++    jbe     .r1ok
++    mov     r9, [rsp]
++.r1ok:
++    lea     r10, [rel gb_xw]
++    mov     rax, rbx
++    imul    rax, GB_XQ_BYTES
++    add     r10, rax
++    lea     r11, [rel gb_xs]
++    mov     rax, rbx
++    imul    rax, (Q8_MAX_K / 32) * 4
++    add     r11, rax
++    call    matmul_q8_0_range_xp
++    inc     ebx
++    jmp     .t_lp
++.t_done:
++    add     r15, GB_CH
++    jmp     .ch_lp
++.ch_done:
++    add     rsp, 8
++    pop     r15
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbp
++    pop     rbx
++    ret
++
++section .bss
++alignb 64
++gb_xw:        resb GB_MAXB * GB_XQ_BYTES
++alignb 64
++gb_xs:        resb GB_MAXB * (Q8_MAX_K / 32) * 4
++gb_bnb:       resd 1
++alignb 8
++gb_bM:        resq 1
++section .text
+diff --git a/shared/gb22_spec.inc b/shared/gb22_spec.inc
+new file mode 100644
+index 0000000..746c20b
+--- /dev/null
++++ b/shared/gb22_spec.inc
+@@ -0,0 +1,162 @@
++; ============================================================================
++; gb22_spec.inc - [GB22] prompt-lookup speculative decoding helpers, shared by
++; the bare-metal kernel (02-baremetal-os/gb22.inc) and the Linux CLI (main.asm).
++; ============================================================================
++%define GB_HIST      (MAX_PROMPT_TOKENS + MAX_GEN_TOKENS)
++section .text
++; ----------------------------------------------------------------------------
++; uint64 gb_find_draft(const uint32 *hist, uint64 L, uint64 kmax,
++;                      uint64 nmin, uint32 *out) -> rax = k (0 = no draft)
++; Prompt lookup: for n = 3 .. nmin, find the LATEST earlier occurrence of the
++; last n tokens; the tokens that followed it are the draft.
++; ----------------------------------------------------------------------------
++gb_find_draft:
++    push    rbx
++    push    r12
++    push    r13
++    push    r14
++    push    r15
++    mov     r12, rdi                    ; hist
++    mov     r13, rsi                    ; L
++    mov     r14, rdx                    ; kmax
++    mov     r9, 3                       ; n
++.n_lp:
++    cmp     r9, rcx
++    jb      .none
++    lea     rax, [r9 + 1]
++    cmp     r13, rax
++    jb      .n_next
++    mov     r10, r13
++    sub     r10, r9                     ; suffix start s = L - n
++    lea     r11, [r10 - 1]              ; p = L - n - 1 down to 0
++.p_lp:
++    test    r11, r11
++    js      .n_next
++    xor     ebx, ebx
++.m_lp:
++    cmp     rbx, r9
++    jae     .match
++    lea     rax, [r11 + rbx]
++    mov     eax, [r12 + rax*4]
++    lea     rdx, [r10 + rbx]
++    cmp     eax, [r12 + rdx*4]
++    jne     .p_next
++    inc     rbx
++    jmp     .m_lp
++.p_next:
++    dec     r11
++    jmp     .p_lp
++.match:
++    lea     r15, [r11 + r9]             ; first drafted index
++    mov     rax, r13
++    sub     rax, r15                    ; available
++    cmp     rax, r14
++    jbe     .k_ok
++    mov     rax, r14
++.k_ok:
++    xor     ebx, ebx
++.c_lp:
++    cmp     rbx, rax
++    jae     .ret
++    lea     rdx, [r15 + rbx]
++    mov     edx, [r12 + rdx*4]
++    mov     [r8 + rbx*4], edx
++    inc     rbx
++    jmp     .c_lp
++.n_next:
++    dec     r9
++    jnz     .n_lp
++.none:
++    xor     eax, eax
++.ret:
++    pop     r15
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbx
++    ret
++
++; void gb_hist_push(uint32 tok in edi)
++gb_hist_push:
++    mov     rax, [rel gb_hlen]
++    cmp     rax, GB_HIST
++    jae     .ret
++    lea     rcx, [rel gb_hist]
++    mov     [rcx + rax*4], edi
++    inc     qword [rel gb_hlen]
++.ret:
++    ret
++
++
++; void gb_print_spec(int fd in edi) - one stats line if spec ran
++gb_print_spec:
++    push    rbx
++    mov     ebx, edi
++    cmp     dword [rel gb_spec_on], 0
++    je      .ret
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_spec0]
++    call    write_cstr
++    mov     edi, ebx
++    mov     rsi, [rel gb_cnt_pass]
++    call    write_u64
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_spec1]
++    call    write_cstr
++    mov     edi, ebx
++    mov     rsi, [rel gb_cnt_draft]
++    call    write_u64
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_spec2]
++    call    write_cstr
++    mov     edi, ebx
++    mov     rsi, [rel gb_cnt_acc]
++    call    write_u64
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_spec3]
++    call    write_cstr
++    mov     edi, ebx
++    mov     rsi, [rel gb_cnt_emit]
++    call    write_u64
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_spec4]
++    call    write_cstr
++    mov     edi, ebx
++    mov     rsi, [rel gb_cnt_vpass]
++    call    write_u64
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_spec_nl]
++    call    write_cstr
++.ret:
++    pop     rbx
++    ret
++
++section .rodata
++gmsg_spec0:     db "[spec] passes=", 0
++gmsg_spec1:     db " drafted=", 0
++gmsg_spec2:     db " accepted=", 0
++gmsg_spec3:     db " emitted=", 0
++gmsg_spec4:     db " verify_passes=", 0
++gmsg_spec_nl:   db 10, 0
++section .data
++align 4
++gb_spec_k:      dd 4
++gb_spec_n:      dd 2
++section .bss
++alignb 8
++gb_hlen:        resq 1
++gb_cnt_pass:    resq 1
++gb_cnt_vpass:   resq 1
++gb_cnt_draft:   resq 1
++gb_cnt_acc:     resq 1
++gb_cnt_emit:    resq 1
++gb_pos0:        resq 1
++gb_k:           resq 1
++gb_a:           resq 1
++gb_bonus:       resq 1
++gb_spec_on:     resd 1
++alignb 16
++gb_vtoks:       resd 8
++alignb 64
++gb_hist:        resd GB_HIST
++section .text
+diff --git a/shared/matmul.asm b/shared/matmul.asm
+index b4d6a15..e6d9fa4 100644
+--- a/shared/matmul.asm
++++ b/shared/matmul.asm
+@@ -57,6 +57,14 @@ global quantize_x_q8_0
+ %endif
+ global dequant_row_q8_0
+ global matmul_q8_0_range
++%if FAST_Q8
++global quantize_x_q8_0_to
++global matmul_q8_0_range_xp
++global matmul_q8_0_range_batch
++global gb_quant_batch
++global gb_bnb
++global gb_bM
++%endif
+ global dot_f32_avx2
+ global saxpy_f32_avx2
+ 
+@@ -141,10 +149,12 @@ dequant_row_q8_0:
+ ;   q8_xs[0..K/32] : float32 scale = max_abs / 127.0f
+ ; ----------------------------------------------------------------------------
+ quantize_x_q8_0:
+-    mov     rcx, rsi
+-    shr     rcx, 5                      ; nb = K / 32
+     lea     r9, [rel q8_xq]
+     lea     r10, [rel q8_xs]
++; [GB22] same routine, caller-chosen buffers: r9 = xq dst, r10 = xs dst
++quantize_x_q8_0_to:
++    mov     rcx, rsi
++    shr     rcx, 5                      ; nb = K / 32
+ 
+ %if AVX1
+     vbroadcastss ymm12, [rel q8_abs_mask]
+@@ -340,6 +350,12 @@ quantize_x_q8_0:
+ ;   - 100% bit-for-bit identical per row for ANY partitioning (1T..64T)
+ ; ----------------------------------------------------------------------------
+ matmul_q8_0_range:
++%if FAST_Q8
++    lea     r10, [rel q8_xq]
++    lea     r11, [rel q8_xs]
++; [GB22] same kernel, caller-chosen quantized x: r10 = xq, r11 = xs
++matmul_q8_0_range_xp:
++%endif
+     push    rbx
+     push    rbp
+     push    r12
+@@ -357,8 +373,8 @@ matmul_q8_0_range:
+ %else
+     vpbroadcastw ymm15, [rel q8_one16]  ; 16x int16(1)
+ %endif
+-    lea     r11, [rel q8_xq]
+-    lea     rbp, [rel q8_xs]
++    mov     rbp, r11                    ; xs
++    mov     r11, r10                    ; xq
+     mov     r15, rcx                    ; r15 = K
+     mov     r13, rcx
+     and     r13, -128                   ; r13 = K_128 = K & ~127
+@@ -556,6 +572,9 @@ align 16
+     pop     rbx
+     ret
+ 
++%define GB_XQ_BYTES Q8_MAX_K
++%include "gb22_mmbatch.inc"
++
+ %else
+ ; ----------------------------------------------------------------------------
+ ; void matmul_q8_0_range(const void *W, const float *x, float *out,
+diff --git a/shared/matmul_sse2.asm b/shared/matmul_sse2.asm
+index af35f0b..559326c 100644
+--- a/shared/matmul_sse2.asm
++++ b/shared/matmul_sse2.asm
+@@ -58,6 +58,14 @@ global dequant_row_q8_0
+ global matmul_q8_0_range
+ global dot_f32_avx2
+ global saxpy_f32_avx2
++global quantize_x_q8_0_to
++global matmul_q8_0_range_xp
++global matmul_q8_0_range_batch
++global gb_bnb
++global gb_bM
++global gb_xw
++global gb_xs
++global gb_quant_batch
+ extern bio_skip_on
+ extern bio_n_active
+ extern bio_active
+@@ -182,10 +190,12 @@ dequant_row_q8_0:
+ ;   q8_xs[b]       : float32 scale = max_abs / 127.0f
+ ; ----------------------------------------------------------------------------
+ quantize_x_q8_0:
+-    mov     rcx, rsi
+-    shr     rcx, 5                      ; nb = K / 32
+     lea     r9, [rel q8_xw]
+     lea     r10, [rel q8_xs]
++; [GB22] same routine, caller-chosen buffers: r9 = xw dst, r10 = xs dst
++quantize_x_q8_0_to:
++    mov     rcx, rsi
++    shr     rcx, 5                      ; nb = K / 32
+ 
+     movaps  xmm12, [rel q8_abs_mask4]
+     movss   xmm13, [rel q8_inv_127]
+@@ -389,6 +399,10 @@ quantize_x_q8_0:
+ ; rcx = K, r8 = r0, r9 = r1
+ ; ----------------------------------------------------------------------------
+ matmul_q8_0_range:
++    lea     r10, [rel q8_xw]
++    lea     r11, [rel q8_xs]
++; [GB22] same kernel, caller-chosen quantized x: r10 = xw, r11 = xs
++matmul_q8_0_range_xp:
+     push    rbx
+     push    rbp
+     push    r12
+@@ -401,8 +415,8 @@ matmul_q8_0_range:
+     jle     .exit
+ 
+     lea     rdx, [rdx + r8 * 4]         ; rdx = out_ptr = out + r0 * 4
+-    lea     r11, [rel q8_xw]
+-    lea     rbp, [rel q8_xs]
++    mov     rbp, r11                    ; xs
++    mov     r11, r10                    ; xw
+     mov     r15, rcx                    ; r15 = K
+     mov     r13, rcx
+     and     r13, -128                   ; r13 = K_128 = K & ~127
+@@ -596,6 +610,9 @@ align 16
+     pop     rbx
+     ret
+ 
++%define GB_XQ_BYTES (Q8_MAX_K * 2)
++%include "gb22_mmbatch.inc"
++
+ ; ----------------------------------------------------------------------------
+ ; float dot_f32_avx2(const float *a, const float *b, uint64 n) -> xmm0
+ ; rdi = a, rsi = b, rdx = n (multiple of 32). Same 8-lane x 4-accumulator
+diff --git a/shared/threads.asm b/shared/threads.asm
+index e8c76a9..7020e0e 100644
+--- a/shared/threads.asm
++++ b/shared/threads.asm
+@@ -57,6 +57,12 @@ global tp_init
+ global tp_shutdown
+ global tp_matmul_q8_0
+ %if FAST_Q8
++global tp_matmul_q8_0_batch
++extern matmul_q8_0_range_batch
++extern gb_quant_batch
++extern gb_bM
++%endif
++%if FAST_Q8
+ global tp_gqa_attn
+ %endif
+ 
+@@ -282,6 +288,13 @@ tp_init:
+ %endif
+     mov     r8,  r14                    ; r0
+     mov     r9,  r15                    ; r1
++%if FAST_Q8
++    cmp     dword [rel tp_batch], 0     ; [GB22] batched verify matmul
++    je      .w_single
++    call    matmul_q8_0_range_batch
++    jmp     .job_done
++.w_single:
++%endif
+     call    matmul_q8_0_range
+     jmp     .job_done
+ %if FAST_Q8
+@@ -345,6 +358,7 @@ tp_matmul_q8_0:
+     pop     rsi
+     pop     rdi
+ %endif
++.post_quant:
+     mov     rax, [rel tp_n_threads]
+     cmp     rax, 1
+     jle     .single_thread
+@@ -401,6 +415,13 @@ tp_matmul_q8_0:
+ %endif
+     xor     r8d, r8d                    ; r0 = 0
+     mov     r9,  rax                    ; r1
++%if FAST_Q8
++    cmp     dword [rel tp_batch], 0     ; [GB22]
++    je      .m_single
++    call    matmul_q8_0_range_batch
++    jmp     .wait_workers
++.m_single:
++%endif
+     call    matmul_q8_0_range
+     jmp     .wait_workers
+ %if FAST_Q8
+@@ -456,8 +477,44 @@ tp_matmul_q8_0:
+     mov     r9,  rcx                    ; r1 = M
+     mov     rcx, r8                     ; K
+     xor     r8d, r8d                    ; r0 = 0
++%if FAST_Q8
++    cmp     dword [rel tp_batch], 0     ; [GB22]
++    jne     matmul_q8_0_range_batch
++%endif
+     jmp     matmul_q8_0_range
+ 
++
++%if FAST_Q8
++; ----------------------------------------------------------------------------
++; [GB22] void tp_matmul_q8_0_batch(const void *W, const float *X, float *out,
++;                                  uint64 M, uint64 K, uint64 x_stride_bytes)
++; gb_bnb tokens; out[t] = out + t*M*4. Reuses the tp_matmul_q8_0 dispatch with
++; tp_batch = 1 so every thread runs matmul_q8_0_range_batch on its row slice.
++; ----------------------------------------------------------------------------
++tp_matmul_q8_0_batch:
++    push    rdi
++    push    rsi
++    push    rdx
++    push    rcx
++    push    r8
++    mov     rdi, rsi
++    mov     rsi, r8
++    mov     rdx, r9
++    call    gb_quant_batch
++    pop     r8
++    pop     rcx
++    pop     rdx
++    pop     rsi
++    pop     rdi
++    lea     rax, [rcx*4]
++    mov     [rel gb_bM], rax
++    mov     dword [rel tp_batch], 1
++    sub     rsp, 8
++    call    tp_matmul_q8_0.post_quant
++    add     rsp, 8
++    mov     dword [rel tp_batch], 0
++    ret
++%endif
+ %if FAST_Q8
+ ; ----------------------------------------------------------------------------
+ ; void tp_gqa_attn(uint64 layer_kv_base, uint64 pos, uint64 scale_gqa_packed,
+@@ -923,7 +980,8 @@ tp_K:         resq 1
+ 
+ alignb 64
+ tp_waiters:   resd 1
+-resb 60
++tp_batch:     resd 1
++resb 56
+ 
+ alignb 64
+ ; 64-byte isolated completion slot per worker (MAX_THREADS * 64 = 4096 bytes in .bss)
+diff --git a/shared/tokenizer.asm b/shared/tokenizer.asm
+index 0a757d1..d4cd71d 100644
+--- a/shared/tokenizer.asm
++++ b/shared/tokenizer.asm
+@@ -19,6 +19,7 @@ section .text
+ global tok_encode_bpe
+ global tok_build_chat_prompt
+ global tok_write_stdout
++global tok_encode_chatml
+ 
+ ; ----------------------------------------------------------------------------
+ ; uint64 tok_encode_bpe(const uint8 *text, uint64 len, uint32 *out_toks, uint64 max_toks)
+@@ -165,6 +166,15 @@ tok_build_chat_prompt:
+     test    r15, r15
+     jz      .chat_mode
+ 
++    cmp     r15, 2                      ; [API] raw_mode 2 = raw + ChatML/think markers -> special ids
++    jne     .raw_plain
++    mov     rdi, r12
++    mov     rsi, rax
++    mov     rdx, r13
++    mov     rcx, r14
++    call    tok_encode_chatml
++    jmp     .done
++.raw_plain:
+     ; Raw mode: encode prompt directly without chat tags
+     mov     rdi, r12
+     mov     rsi, rax
+@@ -214,6 +224,118 @@ tok_build_chat_prompt:
+     pop     rbx
+     ret
+ 
++; ----------------------------------------------------------------------------
++; [API] uint64 tok_encode_chatml(const uint8 *text, uint64 len, uint32 *out, uint64 max)
++; Like tok_encode_bpe, but the literal markers <|im_start|> <|im_end|> <think>
++; </think> become their single special token ids. Everything between markers
++; is BPE-encoded on its own. Lets a caller send a full multi-turn ChatML prompt.
++; ----------------------------------------------------------------------------
++tok_encode_chatml:
++    push    rbx
++    push    rbp
++    push    r12
++    push    r13
++    push    r14
++    push    r15
++    sub     rsp, 8
++    mov     rbp, rdi                    ; text base
++    lea     rbx, [rdi + rsi]            ; end
++    mov     r12, rdi                    ; segment start
++    mov     r13, rdx                    ; out
++    mov     r14, rcx                    ; max
++    xor     r15d, r15d                  ; n
++    mov     rdi, rbp                    ; rdi = scan ptr (kept in rbp now)
++.scan:
++    cmp     rbp, rbx
++    jae     .final
++    cmp     byte [rbp], '<'
++    jne     .adv
++    lea     rsi, [rel chatml_tab]
++    mov     ecx, 4
++.try:
++    movzx   edx, byte [rsi]             ; marker length
++    lea     rax, [rbp + rdx]
++    cmp     rax, rbx
++    ja      .next_m
++    ; compare rdx bytes of [rbp] with [rsi+8]
++    xor     eax, eax
++.cmp_lp:
++    cmp     eax, edx
++    jae     .match
++    mov     r8b, [rbp + rax]
++    cmp     r8b, [rsi + 8 + rax]
++    jne     .next_m
++    inc     eax
++    jmp     .cmp_lp
++.next_m:
++    add     rsi, 32
++    dec     ecx
++    jnz     .try
++.adv:
++    inc     rbp
++    jmp     .scan
++.match:
++    mov     [rsp], rsi                  ; save table entry
++    mov     rdi, r12
++    mov     rsi, rbp
++    sub     rsi, r12                    ; segment length
++    call    .flush
++    mov     rsi, [rsp]
++    cmp     r15, r14
++    jae     .final_done
++    movzx   edx, byte [rsi]
++    mov     eax, [rsi + 4]
++    mov     [r13 + r15*4], eax
++    inc     r15
++    add     rbp, rdx
++    mov     r12, rbp
++    jmp     .scan
++.final:
++    mov     rdi, r12
++    mov     rsi, rbx
++    sub     rsi, r12
++    call    .flush
++.final_done:
++    mov     rax, r15
++    add     rsp, 8
++    pop     r15
++    pop     r14
++    pop     r13
++    pop     r12
++    pop     rbp
++    pop     rbx
++    ret
++; rdi = seg ptr, rsi = seg len: encode and append (clobbers caller-saved)
++.flush:
++    test    rsi, rsi
++    jz      .fl_ret
++    mov     rax, r14
++    sub     rax, r15
++    jbe     .fl_ret
++    mov     rcx, rax
++    lea     rdx, [r13 + r15*4]
++    sub     rsp, 8
++    call    tok_encode_bpe
++    add     rsp, 8
++    add     r15, rax
++.fl_ret:
++    ret
++
++section .rodata
++align 8
++chatml_tab:
++%macro CML 3
++    db %3, 0, 0, 0
++    dd %2
++    db %1
++    times 24 - (%3) db 0
++%endmacro
++    CML "<|im_start|>", TOK_IM_START, 12
++    CML "<|im_end|>", TOK_IM_END, 10
++    CML "<think>", TOK_THINK_START, 7
++    CML "</think>", TOK_THINK_END, 8
++section .text
++
+ ; ----------------------------------------------------------------------------
+ ; void tok_write_stdout(uint32 token_id)
+ ; rdi = token_id -> writes raw UTF-8 token bytes directly to stdout (fd=1).
+diff --git a/shared/transformer.asm b/shared/transformer.asm
+index 5b40449..224178a 100644
+--- a/shared/transformer.asm
++++ b/shared/transformer.asm
+@@ -1274,6 +1274,9 @@ gqa_attn_range:
+     ret
+ %endif
+ 
++%if FAST_Q8
++%include "gb22_batch.inc"
++%endif
+ %include "bio.inc"
+ 
+ section .rodata

@@ -119,3 +119,11 @@ Latest valid results (rebuilt `_v3` build, and the earlier single-flag runs):
 - Not done yet: restore KVM, INT8 KV cache (stub only), Rust build (needs a C compiler in the image), full 250-question evaluation, optional 0.6B loop-adapter training.
 
 See `vm/HANDOFF.md` for details.
+
+## JSON mode, speculative decoding and OpenAI-compatible API (Dec 2026)
+
+- Design and measured results: `vm/design/GB22_JSON_SPEC.md`.
+- Code: `vm/design/gb22_json_spec_api.patch`. It applies on top of the router-default tree, the same base as `vm/design/router_flag.patch`.
+- `json=1` is schema-masked decoding: 10/10 strict-valid JSON vs 0/10 without (VALID, TCG). Logs: `vm/results/2026-12-05/gb22/`.
+- `spec=1` is prompt-lookup speculative decoding. Output is identical to greedy; 1.18-1.94x on copy-heavy prompts on native AVX2, slower under TCG (VALID).
+- The stdlib OpenAI-compatible server is documented in `api/README.md` (`/v1/chat/completions`, `/v1/completions`, `/v1/models`, `/health`). Native client suite 12/12 VALID; WHPX and KVM are pending (`vm/results/2026-12-07/api/`).

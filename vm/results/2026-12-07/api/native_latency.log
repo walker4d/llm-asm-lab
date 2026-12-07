@@ -1,0 +1,151 @@
+{
+ "backend": "native",
+ "model": "qwen3-0.6b-q8_0",
+ "load_avg_1m_start": 13.37109375,
+ "reps": 5,
+ "cases": {
+  "chat_short (max_tokens 48)": {
+   "wall_ms": {
+    "n": 5,
+    "median": 1005.9,
+    "min": 870.1,
+    "max": 1084.6
+   },
+   "prefill_ms": {
+    "n": 5,
+    "median": 685.1,
+    "min": 639.2,
+    "max": 784.6
+   },
+   "decode_tok_s": {
+    "n": 5,
+    "median": 22.4,
+    "min": 19.4,
+    "max": 37.0
+   },
+   "ttft_ms": {
+    "n": 5,
+    "median": 686.5,
+    "min": 640.6,
+    "max": 786.2
+   },
+   "toks": {
+    "n": 5,
+    "median": 7,
+    "min": 7,
+    "max": 7
+   }
+  },
+  "json_filter (json_object)": {
+   "wall_ms": {
+    "n": 5,
+    "median": 4165.1,
+    "min": 2707.9,
+    "max": 7118.0
+   },
+   "prefill_ms": {
+    "n": 5,
+    "median": 2280.8,
+    "min": 1290.5,
+    "max": 3248.6
+   },
+   "decode_tok_s": {
+    "n": 5,
+    "median": 22.4,
+    "min": 12.0,
+    "max": 33.0
+   },
+   "ttft_ms": {
+    "n": 5,
+    "median": 2284.2,
+    "min": 1293.7,
+    "max": 3252.5
+   },
+   "toks": {
+    "n": 5,
+    "median": 47,
+    "min": 47,
+    "max": 47
+   }
+  },
+  "chat_copy_spec (spec)": {
+   "wall_ms": {
+    "n": 5,
+    "median": 2850.0,
+    "min": 2158.3,
+    "max": 4721.9
+   },
+   "prefill_ms": {
+    "n": 5,
+    "median": 1826.6,
+    "min": 1266.1,
+    "max": 2478.2
+   },
+   "decode_tok_s": {
+    "n": 5,
+    "median": 20.0,
+    "min": 9.2,
+    "max": 26.9
+   },
+   "ttft_ms": {
+    "n": 5,
+    "median": 1828.2,
+    "min": 1270.6,
+    "max": 2482.9
+   },
+   "toks": {
+    "n": 5,
+    "median": 21,
+    "min": 21,
+    "max": 21
+   }
+  },
+  "chat_copy_nospec": {
+   "wall_ms": {
+    "n": 5,
+    "median": 3429.9,
+    "min": 2991.0,
+    "max": 4656.1
+   },
+   "prefill_ms": {
+    "n": 5,
+    "median": 1549.1,
+    "min": 1504.3,
+    "max": 2519.7
+   },
+   "decode_tok_s": {
+    "n": 5,
+    "median": 12.4,
+    "min": 9.6,
+    "max": 14.8
+   },
+   "ttft_ms": {
+    "n": 5,
+    "median": 1550.6,
+    "min": 1505.9,
+    "max": 2521.5
+   },
+   "toks": {
+    "n": 5,
+    "median": 21,
+    "min": 21,
+    "max": 21
+   }
+  },
+  "stream_first_chunk_ms": {
+   "first_content_chunk_ms": {
+    "n": 5,
+    "median": 1409.7,
+    "min": 1229.2,
+    "max": 1694.5
+   },
+   "wall_ms": {
+    "n": 5,
+    "median": 2156.6,
+    "min": 1906.0,
+    "max": 2414.1
+   }
+  }
+ },
+ "load_avg_1m_end": 12.5302734375
+}

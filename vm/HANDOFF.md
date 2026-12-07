@@ -292,3 +292,19 @@ Two passes is roughly a wash on accuracy but makes things up four times as often
 - **Default-on smoke test (TCG, one question).** A fresh copy of `upstream/` had `bio_flags.patch` then `router_flag.patch` applied and was built with `make BUILD=... SSE2=1 os`. One France-capital question was run under TCG with no `router=` key on the command line. The serial log printed `[bio] router type=factual budget=8 think=0 route=noop-dense`, generated 8 tokens starting with "Paris", and the guest arena stayed 113 MiB (loop not present). Wall time was about 81 s. The `router=0` disable path was not re-smoked; it is the same command-line parse as the earlier opt-in build.
 
 - **Next options:** fix KVM so speed numbers are comparable again; Phase 2 INT8 KV cache; train a tiny 0.6B loop adapter if wanted (not started; needs a public SFT set; rough estimate 5–15 hours on this CPU).
+
+## 2026-12-07 — JSON-constrained decoding, prompt-lookup speculative decoding, OpenAI-compatible API
+
+- `vm/design/gb22_json_spec_api.patch` (apply to the 3ab04bd / d411490 router-default tree) adds:
+  - `json=1`: schema-masked decoding (flat objects, up to 8 fields, fixed key order). Also available on the native CLI via `--json` / `--schema`.
+  - `spec=1`: prompt-lookup speculative decoding (greedy only; output identical to greedy).
+  - `--chatml` on the native CLI so full chat history can be passed.
+  - `json=1` and `spec=1` can't be combined yet.
+- `api/`: stdlib OpenAI-compatible server (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`). Native backend by default; QEMU tcg/whpx/kvm selectable.
+- Results (labels as recorded):
+  - VALID, JSON filter test, 10 requests, TCG (`vm/results/2026-12-05/gb22/`): `json=1` strict-valid 10/10 vs 0/10 with `json=0` (markdown fences); fields 33/40 vs 34/40; about 9 fewer tokens per reply, same speed.
+  - VALID, spec under TCG: output identical to greedy on all prompts but slower (0.65–1.03 vs ~1.01 tok/s).
+  - VALID, spec on native AVX2: 1.18–1.94× on copy-heavy prompts (median 1.51×), roughly break-even on free-form.
+  - VALID, API native client suite (`vm/results/2026-12-07/api/`): 12/12. QEMU TCG subset: 5 valid, 7 pending. WHPX and KVM pending.
+- KVM on the box is still unusable (Firecracker snapshot restore loses VMX state), so VM numbers are TCG.
+- Next: switch the default model to Qwen3-1.7B (in progress) and LoRA fine-tune it for filter JSON.

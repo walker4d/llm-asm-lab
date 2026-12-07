@@ -1,0 +1,9 @@
+c1 copy identical=True base_tps=1.01 spec_tps=1.03 {'passes': 11, 'drafted': 36, 'accepted': 36, 'emitted': 48}
+c2 copy identical=True base_tps=1.01 spec_tps=0.79 {'passes': 23, 'drafted': 38, 'accepted': 25, 'emitted': 48}
+c3 copy identical=True base_tps=1.01 spec_tps=0.65 {'passes': 28, 'drafted': 45, 'accepted': 19, 'emitted': 48}
+c4 copy identical=True base_tps=1.03 spec_tps=0.84 {'passes': 15, 'drafted': 43, 'accepted': 33, 'emitted': 48}
+c5 copy identical=True base_tps=0.99 spec_tps=0.78 {'passes': 32, 'drafted': 29, 'accepted': 16, 'emitted': 48}
+f1 free identical=True base_tps=1.05 spec_tps=0.89 {'passes': 47, 'drafted': 8, 'accepted': 0, 'emitted': 48}
+f2 free identical=True base_tps=1.03 spec_tps=0.9 {'passes': 47, 'drafted': 7, 'accepted': 0, 'emitted': 48}
+f3 free identical=True base_tps=1.0 spec_tps=0.88 {'passes': 45, 'drafted': 10, 'accepted': 2, 'emitted': 48}
+TCG_DONE

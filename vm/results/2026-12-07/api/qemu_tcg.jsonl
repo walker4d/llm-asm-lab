@@ -1,0 +1,12 @@
+{"test": "models", "label": "valid", "pass": true, "elapsed_s": 0.09, "model": "qwen3-0.6b-q8_0"}
+{"test": "plain_chat", "label": "valid", "pass": true, "text": "The capital of France is Paris.", "usage": {"completion_tokens": 7, "prompt_tokens": 25, "total_tokens": 32, "completion_tokens_details": null, "prompt_tokens_details": null}, "wall_s": 48.32, "tok_s": 0.52, "prefill_ms": 31398.37, "ttft_ms": 34368.8, "elapsed_s": 48.32, "model": "qwen3-0.6b-q8_0"}
+{"test": "max_tokens_length", "label": "pending", "note": "not selected", "model": "qwen3-0.6b-q8_0"}
+{"test": "stop_sequence", "label": "pending", "note": "not selected", "model": "qwen3-0.6b-q8_0"}
+{"test": "completions", "label": "pending", "note": "not selected", "model": "qwen3-0.6b-q8_0"}
+{"test": "json_mode", "label": "valid", "pass": true, "outputs": [{"parish": "Kingston", "status": "approved", "date_from": "2026-10-01", "date_to": null}], "n": 1, "elapsed_s": 185.68, "model": "qwen3-0.6b-q8_0"}
+{"test": "json_schema", "label": "pending", "note": "not selected", "model": "qwen3-0.6b-q8_0"}
+{"test": "streaming", "label": "valid", "pass": true, "text": "Three primary colors are **red, blue, and yellow**.", "chunks": 13, "ttft_ms": 27989, "usage": {"completion_tokens": 13, "prompt_tokens": 17, "total_tokens": 30, "completion_tokens_details": null, "prompt_tokens_details": null}, "elapsed_s": 117.54, "model": "qwen3-0.6b-q8_0"}
+{"test": "spec_identical", "label": "pending", "note": "not selected", "model": "qwen3-0.6b-q8_0"}
+{"test": "json_plus_spec_rejected", "label": "valid", "pass": true, "note": "400 Error code: 400 - json mode (response_format json_object/json_schema -> json=1) and spec=1 cannot be combined yet: the e", "elapsed_s": 0.04, "model": "qwen3-0.6b-q8_0"}
+{"test": "seed_sampling", "label": "pending", "note": "not selected", "model": "qwen3-0.6b-q8_0"}
+{"test": "queue_three_clients", "label": "pending", "note": "not selected", "model": "qwen3-0.6b-q8_0"}

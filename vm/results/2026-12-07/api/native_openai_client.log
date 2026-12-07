@@ -1,0 +1,14 @@
+models                       valid      0.09 s  {}
+plain_chat                   valid      3.07 s  {'tok_s': 8.57, 'ttft_ms': 2264.4}
+max_tokens_length            valid       1.5 s  {}
+stop_sequence                valid      3.09 s  {}
+completions                  valid      2.08 s  {}
+json_mode                    valid     41.72 s  {}
+json_schema                  valid      5.46 s  {}
+streaming                    valid      5.62 s  {'chunks': 13, 'ttft_ms': 2541}
+spec_identical               valid      7.36 s  {'tok_s': 22.76}
+json_plus_spec_rejected      valid      0.04 s  {'note': '400 Error code: 400 - json mode (response_format json_object/json_schema -> json=1) and spec=1 cannot be combined yet: the e'}
+seed_sampling                valid       5.4 s  {}
+queue_three_clients          valid      4.68 s  {}
+
+12 valid, 0 invalid, 0 pending
