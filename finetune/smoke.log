@@ -1,0 +1,5 @@
+[NbConvertApp] Making directory smoke-run-nb
+[NbConvertApp] Converting notebook llm_asm_filter_json_lora.ipynb to notebook
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+Cloning into 'llama.cpp'...
+[NbConvertApp] Writing 74534 bytes to smoke-run-nb/smoke_executed.ipynb

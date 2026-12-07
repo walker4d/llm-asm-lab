@@ -1,0 +1,12 @@
+j01 2/4 strict=True tps=34.3  {"parish": "St. Catherine", "status": "pending", "date_from": "2026-12-04", "date_to": null}
+j02 4/4 strict=True tps=38.09  {"parish": "Kingston", "status": "approved", "date_from": "2026-10-01", "date_to": null}
+j03 4/4 strict=True tps=39.66  {"parish": "Manchester", "status": "rejected", "date_from": "2026-09-01", "date_to": "2026-09-30"}
+j04 4/4 strict=True tps=36.25  {"parish": "St. James", "status": "pending", "date_from": null, "date_to": null}
+j05 3/4 strict=True tps=36.61  {"parish": "Portland", "status": "approved", "date_from": "2026-12-05", "date_to": null}
+j06 4/4 strict=True tps=40.33  {"parish": "Westmoreland", "status": "any", "date_from": "2026-08-01", "date_to": "2026-08-31"}
+j07 4/4 strict=True tps=39.4  {"parish": "St. Ann", "status": "pending", "date_from": "2026-11-15", "date_to": null}
+j08 3/4 strict=True tps=32.92  {"parish": "Clarendon", "status": "rejected", "date_from": "2026-01-01", "date_to": "2026-03-03"}
+j09 2/4 strict=True tps=39.05  {"parish": "St. Elizabeth", "status": "approved", "date_from": "2026-12-05", "date_to": null}
+j10 4/4 strict=True tps=36.87  {"parish": "Hanover", "status": "any", "date_from": null, "date_to": null}
+
+SUMMARY model=qwen3-0.6b-q8_0.asmbin json=1 split=gb22 n=10: fields 34/40 (85.0%), all-4 6/10, strict JSON 10/10

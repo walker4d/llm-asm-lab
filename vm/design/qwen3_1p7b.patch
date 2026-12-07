@@ -1,0 +1,1008 @@
+diff --git a/01-qwen3-inference/main.asm b/01-qwen3-inference/main.asm
+index 6733bce..a6df74a 100644
+--- a/01-qwen3-inference/main.asm
++++ b/01-qwen3-inference/main.asm
+@@ -421,6 +421,7 @@ _start:
+ 
+     cmp     dword [rel gb_json], 0      ; [API] compile the JSON schema once
+     je      .no_json_compile
++    mov     dword [rel gb_log_fd], 2    ; [1P7B] compile banner to stderr
+     call    gb_json_compile
+ .no_json_compile:
+     lea     rbp, [rel g_ctx]
+@@ -691,6 +692,7 @@ run_tokens:
+     mov     r12, rdi                    ; r12 = n_prompt
+     lea     rbp, [rel g_ctx]
+     mov     qword [rel gb_jst], 0       ; [API] JSON state: field 0, literal, pos 0
++    mov     dword [rel gb_cnt_bad], 0   ; [1P7B]
+ 
+     ; Multi-turn KV-cache bounds check (chat mode only)
+     cmp     dword [rel opt_chat], 0
+@@ -1137,7 +1139,8 @@ run_tokens:
+ .rt_done:
+     mov     edi, 2                      ; [GB22] spec counters (no-op if off)
+     call    gb_print_spec
+-    call    gb_print_json_stats
++    mov     edi, 2                      ; [1P7B] json counters (no-op if off)
++    call    gb_print_json
+     add     rsp, 8
+     pop     r15
+     pop     r14
+@@ -1330,9 +1333,9 @@ msg_err_cpu:    db "error: CPU lacks AVX2, FMA or F16C support", 10, 0
+ %endif
+ msg_usage:
+ %if AVX1
+-    db "asm-llm (pure x86-64 AVX1 Qwen3-0.6B Q8_0, zero libc)", 10
++    db "asm-llm (pure x86-64 AVX1 Qwen3 0.6B/1.7B Q8_0, zero libc)", 10
+ %else
+-    db "asm-llm (pure x86-64 AVX2/FMA Qwen3-0.6B Q8_0, zero libc)", 10
++    db "asm-llm (pure x86-64 AVX2/FMA Qwen3 0.6B/1.7B Q8_0, zero libc)", 10
+ %endif
+     db "Usage: asm-llm -m <model.asmbin> [options]", 10
+     db "  -m <path>            Path to .asmbin model (required)", 10
+@@ -1350,6 +1353,7 @@ msg_usage:
+     db "  --dump-logits <path> Dump float32 prefill logits to file", 10
+     db "  --print-tokens       Print prompt & generated token IDs to stderr", 10
+     db "  --chatml             Like --raw, but <|im_start|> <|im_end|> <think> </think> in the prompt become special tokens", 10
++    db "  --spec [--spec-k N --spec-n N]  Prompt-lookup speculative decoding", 10
+     db "  --json               Grammar-constrained JSON object (default schema: filter)", 10
+     db "  --schema <spec>      filter | ticket | name:type[?][:opt|opt],...  (implies --json)", 10, 0
+ 
+@@ -1380,4 +1384,4 @@ tm_tmp:           resq 1
+ g_line_buf:       resb 4096
+ 
+ %include "gb22_spec.inc"
+-%include "gb22_json_cli.inc"
++%include "gb22_json.inc"   ; [1P7B] JSON code shared with the kernel
+diff --git a/02-baremetal-os/gb22.inc b/02-baremetal-os/gb22.inc
+index bcade6c..7428e3c 100644
+--- a/02-baremetal-os/gb22.inc
++++ b/02-baremetal-os/gb22.inc
+@@ -111,547 +111,6 @@ gb22_parse_kv:
+     pop     rbx
+     ret
+ 
+-; ----------------------------------------------------------------------------
+-; void gb_json_compile(void) - schema text -> field table + literals.
+-; Called once after the cmdline is parsed (only if json=1).
+-; ----------------------------------------------------------------------------
+-gb_json_compile:
+-    push    rbx
+-    push    r12
+-    push    r13
+-    push    r14
+-    push    r15
+-    lea     rsi, [rel gb_schema_src]
+-    cmp     byte [rsi], 0
+-    je      .use_filter
+-    lea     rdi, [rel gs_name_filter]
+-    call    gb_streq
+-    test    eax, eax
+-    jnz     .use_filter
+-    lea     rsi, [rel gb_schema_src]
+-    lea     rdi, [rel gs_name_ticket]
+-    call    gb_streq
+-    test    eax, eax
+-    jz      .have_src
+-    lea     rsi, [rel gs_ticket]
+-    jmp     .have_src
+-.use_filter:
+-    lea     rsi, [rel gs_filter]
+-.have_src:
+-    ; rsi = schema text
+-    xor     r12d, r12d                  ; field index
+-    xor     r13d, r13d                  ; lit write offset
+-    xor     r14d, r14d                  ; enum count
+-    xor     r15d, r15d                  ; enum byte offset
+-    lea     rbx, [rel gb_fields]
+-.f_lp:
+-    cmp     byte [rsi], 0
+-    je      .f_end
+-    cmp     r12d, GB_MAXF
+-    jae     .f_end
+-    mov     rdx, r12
+-    shl     rdx, 4                      ; 16 bytes per field
+-    mov     [rbx + rdx], r13d           ; lit_off
+-    lea     rdi, [rel gb_lit]
+-    mov     al, '{'
+-    test    r12d, r12d
+-    jz      .lb
+-    mov     al, ','
+-.lb:
+-    mov     [rdi + r13], al
+-    inc     r13d
+-    mov     byte [rdi + r13], '"'
+-    inc     r13d
+-.nm:
+-    mov     al, [rsi]
+-    test    al, al
+-    jz      .f_end
+-    cmp     al, ':'
+-    je      .nm_done
+-    mov     [rdi + r13], al
+-    inc     r13d
+-    inc     rsi
+-    jmp     .nm
+-.nm_done:
+-    inc     rsi
+-    mov     byte [rdi + r13], '"'
+-    inc     r13d
+-    mov     byte [rdi + r13], ':'
+-    inc     r13d
+-    mov     eax, r13d
+-    sub     eax, [rbx + rdx]
+-    mov     [rbx + rdx + 4], eax        ; lit_len
+-    mov     al, [rsi]                   ; type char
+-    mov     [rbx + rdx + 8], al
+-    inc     rsi
+-    mov     byte [rbx + rdx + 9], 0
+-    cmp     byte [rsi], '?'
+-    jne     .nonull
+-    mov     byte [rbx + rdx + 9], 1
+-    inc     rsi
+-.nonull:
+-    mov     byte [rbx + rdx + 10], 0    ; n_enum
+-    mov     [rbx + rdx + 12], r14d      ; enum_first
+-    cmp     byte [rsi], ':'
+-    jne     .after_opts
+-    inc     rsi
+-.opt_start:
+-    cmp     r14d, GB_MAXE
+-    jae     .after_opts
+-    lea     rdi, [rel gb_enum_tab]
+-    mov     [rdi + r14*8], r15d         ; option offset
+-    lea     r8, [rel gb_enum_buf]
+-    xor     ecx, ecx
+-.opt_ch:
+-    mov     al, [rsi]
+-    test    al, al
+-    jz      .opt_end
+-    cmp     al, ','
+-    je      .opt_end
+-    cmp     al, '|'
+-    je      .opt_end
+-    cmp     al, '_'                     ; '_' in the cmdline stands for a space
+-    jne     .opt_st
+-    mov     al, ' '
+-.opt_st:
+-    mov     [r8 + r15], al
+-    inc     r15d
+-    inc     ecx
+-    inc     rsi
+-    jmp     .opt_ch
+-.opt_end:
+-    mov     [rdi + r14*8 + 4], ecx      ; option length
+-    inc     r14d
+-    inc     byte [rbx + rdx + 10]
+-    cmp     byte [rsi], '|'
+-    jne     .after_opts
+-    inc     rsi
+-    jmp     .opt_start
+-.after_opts:
+-    ; skip to next ',' (or end)
+-.sk:
+-    mov     al, [rsi]
+-    test    al, al
+-    jz      .f_next
+-    inc     rsi
+-    cmp     al, ','
+-    jne     .sk
+-.f_next:
+-    inc     r12d
+-    jmp     .f_lp
+-.f_end:
+-    ; closing literal '}' as pseudo field nf
+-    mov     rdx, r12
+-    shl     rdx, 4
+-    mov     [rbx + rdx], r13d
+-    mov     dword [rbx + rdx + 4], 1
+-    lea     rdi, [rel gb_lit]
+-    mov     byte [rdi + r13], '}'
+-    mov     [rel gb_nf], r12d
+-    ; report
+-    mov     edi, 1
+-    lea     rsi, [rel gmsg_json_on]
+-    call    write_cstr
+-    mov     edi, 1
+-    mov     esi, [rel gb_nf]
+-    call    write_u64
+-    mov     edi, 1
+-    lea     rsi, [rel gmsg_fields]
+-    call    write_cstr
+-    pop     r15
+-    pop     r14
+-    pop     r13
+-    pop     r12
+-    pop     rbx
+-    ret
+-
+-; eax = 1 if C strings rsi == rdi
+-gb_streq:
+-    xor     ecx, ecx
+-.lp:
+-    mov     al, [rsi + rcx]
+-    cmp     al, [rdi + rcx]
+-    jne     .ne
+-    test    al, al
+-    jz      .eq
+-    inc     ecx
+-    jmp     .lp
+-.eq:
+-    mov     eax, 1
+-    ret
+-.ne:
+-    xor     eax, eax
+-    ret
+-
+-; ----------------------------------------------------------------------------
+-; uint64 gb_json_feed(uint64 st in rax, uint8 b in ecx) -> rax = new state,
+-; or rax = -1 if b is not allowed. State packing:
+-;   bits 0-7 field, 8-15 phase, 16-31 pos (bit 31 = "space used"), 32-63 alive
+-;   phase 0 literal, 1 value start, 2 string, 3 date, 4 enum, 5 number,
+-;         6 null, 7 done
+-; Clobbers rdx, rsi, rdi, r8, r9, r10, r11.
+-; ----------------------------------------------------------------------------
+-gb_json_feed:
+-.refeed:
+-    movzx   r8d, al                     ; field
+-    mov     r9, rax
+-    shr     r9, 8
+-    movzx   r9d, r9b                    ; phase
+-    mov     r10, rax
+-    shr     r10, 16
+-    and     r10d, 0xFFFF                ; pos (+flag bit 15)
+-    mov     r11, rax
+-    shr     r11, 32                     ; alive
+-    lea     rsi, [rel gb_fields]
+-    mov     rdx, r8
+-    shl     rdx, 4
+-    add     rsi, rdx                    ; rsi = field entry
+-    cmp     r9d, 0
+-    je      .ph0
+-    cmp     r9d, 1
+-    je      .ph1
+-    cmp     r9d, 2
+-    je      .ph2
+-    cmp     r9d, 3
+-    je      .ph3
+-    cmp     r9d, 4
+-    je      .ph4
+-    cmp     r9d, 5
+-    je      .ph5
+-    cmp     r9d, 6
+-    je      .ph6
+-    jmp     .rej
+-
+-.ph0:                                   ; literal
+-    cmp     cl, ' '
+-    jne     .ph0_cmp
+-    mov     edx, r10d
+-    and     edx, 0x7FFF
+-    cmp     edx, 1
+-    jne     .rej
+-    test    r8d, r8d
+-    jz      .rej
+-    cmp     r8d, [rel gb_nf]
+-    je      .rej
+-    test    r10d, 0x8000
+-    jnz     .rej
+-    or      r10d, 0x8000
+-    jmp     .pack
+-.ph0_cmp:
+-    mov     edx, r10d
+-    and     edx, 0x7FFF
+-    lea     rdi, [rel gb_lit]
+-    mov     r9d, [rsi]                  ; lit_off
+-    add     rdi, r9
+-    cmp     cl, [rdi + rdx]
+-    jne     .rej
+-    inc     edx
+-    and     r10d, 0x8000
+-    or      r10d, edx
+-    cmp     edx, [rsi + 4]
+-    jb      .pack0
+-    ; literal complete
+-    xor     r10d, r10d
+-    cmp     r8d, [rel gb_nf]
+-    je      .to_done
+-    mov     r9d, 1
+-    jmp     .pack
+-.to_done:
+-    mov     r9d, 7
+-    jmp     .pack
+-.pack0:
+-    xor     r9d, r9d
+-    jmp     .pack
+-
+-.ph1:                                   ; value start
+-    cmp     cl, ' '
+-    jne     .ph1_v
+-    test    r10d, 0x8000
+-    jnz     .rej
+-    or      r10d, 0x8000
+-    jmp     .pack
+-.ph1_v:
+-    xor     r10d, r10d
+-    mov     dl, [rsi + 8]               ; type
+-    cmp     cl, 'n'
+-    jne     .ph1_nn
+-    cmp     byte [rsi + 9], 0
+-    je      .rej
+-    mov     r9d, 6
+-    mov     r10d, 1
+-    jmp     .pack
+-.ph1_nn:
+-    cmp     dl, 'n'
+-    je      .ph1_num
+-    cmp     cl, '"'
+-    jne     .rej
+-    cmp     dl, 's'
+-    je      .ph1_s
+-    cmp     dl, 'd'
+-    je      .ph1_d
+-    cmp     dl, 'e'
+-    jne     .rej
+-    movzx   ecx, byte [rsi + 10]        ; n_enum (cl no longer needed)
+-    mov     r11d, 1
+-    shl     r11, cl
+-    dec     r11d                        ; alive = all options
+-    mov     r9d, 4
+-    jmp     .pack
+-.ph1_s:
+-    mov     r9d, 2
+-    jmp     .pack
+-.ph1_d:
+-    mov     r9d, 3
+-    jmp     .pack
+-.ph1_num:
+-    cmp     cl, '0'
+-    jb      .rej
+-    cmp     cl, '9'
+-    ja      .rej
+-    mov     r9d, 5
+-    mov     r10d, 1
+-    jmp     .pack
+-
+-.ph2:                                   ; string body
+-    cmp     cl, '"'
+-    jne     .ph2_c
+-    test    r10d, r10d
+-    jz      .rej
+-    jmp     .next_field
+-.ph2_c:
+-    cmp     cl, 0x20
+-    jb      .rej
+-    cmp     cl, '\'
+-    je      .rej
+-    cmp     r10d, GB_SMAX
+-    jae     .rej
+-    inc     r10d
+-    jmp     .pack
+-
+-.ph3:                                   ; date body YYYY-MM-DD
+-    cmp     r10d, 10
+-    je      .ph3_q
+-    cmp     r10d, 4
+-    je      .ph3_dash
+-    cmp     r10d, 7
+-    je      .ph3_dash
+-    cmp     cl, '0'
+-    jb      .rej
+-    mov     dl, '9'
+-    cmp     r10d, 5
+-    jne     .ph3_a
+-    mov     dl, '1'
+-.ph3_a:
+-    cmp     r10d, 8
+-    jne     .ph3_b
+-    mov     dl, '3'
+-.ph3_b:
+-    cmp     cl, dl
+-    ja      .rej
+-    inc     r10d
+-    jmp     .pack
+-.ph3_dash:
+-    cmp     cl, '-'
+-    jne     .rej
+-    inc     r10d
+-    jmp     .pack
+-.ph3_q:
+-    cmp     cl, '"'
+-    jne     .rej
+-    jmp     .next_field
+-
+-.ph4:                                   ; enum body
+-    movzx   edx, byte [rsi + 10]        ; n_enum
+-    mov     edi, [rsi + 12]             ; enum_first
+-    lea     rsi, [rel gb_enum_tab]
+-    lea     rsi, [rsi + rdi*8]          ; this field's options
+-    lea     rdi, [rel gb_enum_buf]
+-    cmp     cl, '"'
+-    je      .ph4_end
+-    xor     r9d, r9d                    ; new alive
+-    push    rbx
+-    xor     ebx, ebx
+-.ph4_lp:
+-    cmp     ebx, edx
+-    jae     .ph4_lp_done
+-    bt      r11d, ebx
+-    jnc     .ph4_nx
+-    cmp     r10d, [rsi + rbx*8 + 4]     ; pos < len ?
+-    jae     .ph4_nx
+-    mov     eax, [rsi + rbx*8]
+-    add     rax, r10
+-    cmp     cl, [rdi + rax]
+-    jne     .ph4_nx
+-    bts     r9d, ebx
+-.ph4_nx:
+-    inc     ebx
+-    jmp     .ph4_lp
+-.ph4_lp_done:
+-    pop     rbx
+-    test    r9d, r9d
+-    jz      .rej
+-    mov     r11d, r9d
+-    inc     r10d
+-    mov     r9d, 4
+-    jmp     .pack
+-.ph4_end:
+-    push    rbx
+-    xor     ebx, ebx
+-.ph4e_lp:
+-    cmp     ebx, edx
+-    jae     .ph4e_no
+-    bt      r11d, ebx
+-    jnc     .ph4e_nx
+-    cmp     r10d, [rsi + rbx*8 + 4]
+-    je      .ph4e_yes
+-.ph4e_nx:
+-    inc     ebx
+-    jmp     .ph4e_lp
+-.ph4e_no:
+-    pop     rbx
+-    jmp     .rej
+-.ph4e_yes:
+-    pop     rbx
+-    jmp     .next_field
+-
+-.ph5:                                   ; number body
+-    cmp     cl, '0'
+-    jb      .ph5_end
+-    cmp     cl, '9'
+-    ja      .ph5_end
+-    cmp     r10d, 9
+-    jae     .rej
+-    inc     r10d
+-    mov     r9d, 5
+-    jmp     .pack
+-.ph5_end:                               ; number finished: re-feed b as literal
+-    inc     r8d
+-    mov     eax, r8d                    ; phase 0, pos 0, alive 0
+-    jmp     .refeed
+-
+-.ph6:                                   ; null
+-    lea     rdi, [rel gs_null]
+-    cmp     cl, [rdi + r10]
+-    jne     .rej
+-    inc     r10d
+-    cmp     r10d, 4
+-    jb      .pack6
+-    jmp     .next_field
+-.pack6:
+-    mov     r9d, 6
+-    jmp     .pack
+-
+-.next_field:
+-    inc     r8d
+-    xor     r9d, r9d
+-    xor     r10d, r10d
+-    xor     r11d, r11d
+-.pack:
+-    mov     eax, r11d
+-    shl     rax, 16
+-    or      rax, r10
+-    shl     rax, 8
+-    or      rax, r9
+-    shl     rax, 8
+-    or      rax, r8
+-    ret
+-.rej:
+-    mov     rax, -1
+-    ret
+-
+-; ----------------------------------------------------------------------------
+-; int gb_tok_ok(uint64 tok in rdi) -> eax = 1 if tok keeps the output valid,
+-; rax state not changed globally. Result state in gb_tmp_st.
+-; ----------------------------------------------------------------------------
+-gb_tok_ok:
+-    push    rbx
+-    push    r12
+-    push    r13
+-    lea     rbx, [rel g_ctx]
+-    mov     rax, [rel gb_jst]
+-    cmp     rdi, GB_SPECIAL
+-    jb      .normal
+-    ; special ids: only EOS, only when the object is complete
+-    cmp     ah, 7
+-    jne     .no
+-    cmp     rdi, [rbx + CTX_EOS_1]
+-    je      .yes
+-    cmp     rdi, [rbx + CTX_EOS_2]
+-    je      .yes
+-    jmp     .no
+-.normal:
+-    mov     rcx, [rbx + CTX_TOK_OFFS_PTR]
+-    mov     r12d, [rcx + rdi*4]
+-    mov     r13d, [rcx + rdi*4 + 4]
+-    cmp     r13d, r12d
+-    jbe     .no
+-    add     r12, [rbx + CTX_TOK_BYTES_PTR]
+-    add     r13, [rbx + CTX_TOK_BYTES_PTR]
+-.b_lp:
+-    movzx   ecx, byte [r12]
+-    call    gb_json_feed
+-    cmp     rax, -1
+-    je      .no
+-    inc     r12
+-    cmp     r12, r13
+-    jb      .b_lp
+-    mov     [rel gb_tmp_st], rax
+-.yes:
+-    mov     eax, 1
+-    jmp     .ret
+-.no:
+-    xor     eax, eax
+-.ret:
+-    pop     r13
+-    pop     r12
+-    pop     rbx
+-    ret
+-
+-; void gb_json_mask(void): logits[id] = -inf for every id that breaks the schema
+-gb_json_mask:
+-    push    rbx
+-    push    r12
+-    push    r13
+-    lea     rax, [rel g_ctx]
+-    mov     r12, [rax + CTX_BUF_LOGITS]
+-    mov     r13, [rax + CTX_VOCAB_SIZE]
+-    xor     ebx, ebx
+-.lp:
+-    cmp     rbx, r13
+-    jae     .done
+-    mov     rdi, rbx
+-    call    gb_tok_ok
+-    test    eax, eax
+-    jnz     .nx
+-    mov     dword [r12 + rbx*4], 0xFF800000   ; -inf
+-    inc     qword [rel gb_cnt_masked]
+-.nx:
+-    inc     rbx
+-    jmp     .lp
+-.done:
+-    pop     r13
+-    pop     r12
+-    pop     rbx
+-    ret
+-
+-; void gb_json_advance(uint64 tok in rdi)
+-gb_json_advance:
+-    lea     rax, [rel g_ctx]
+-    cmp     rdi, GB_SPECIAL
+-    jae     .ret
+-    sub     rsp, 8
+-    call    gb_tok_ok
+-    add     rsp, 8
+-    test    eax, eax
+-    jz      .bad
+-    mov     rax, [rel gb_tmp_st]
+-    mov     [rel gb_jst], rax
+-.ret:
+-    ret
+-.bad:
+-    inc     dword [rel gb_cnt_bad]
+-    ret
+-
+ ; void gb_print_stats(void)
+ gb_print_stats:
+     sub     rsp, 8
+@@ -686,15 +145,6 @@ gkey_schema:    db "schema", 0
+ gkey_spec:      db "spec", 0
+ gkey_spec_k:    db "spec_k", 0
+ gkey_spec_n:    db "spec_n", 0
+-gs_name_filter: db "filter", 0
+-gs_name_ticket: db "ticket", 0
+-gs_filter:      db "parish:e:Kingston|St. Andrew|St. Catherine|St. Thomas|Portland|St. Mary|St. Ann|Trelawny|St. James|Hanover|Westmoreland|St. Elizabeth|Manchester|Clarendon|any,status:e:pending|approved|rejected|any,date_from:d?,date_to:d?", 0
+-gs_ticket:      db "category:e:billing|technical|account|complaint|other,priority:e:low|medium|high,summary:s", 0
+-gs_null:        db "null"
+-gmsg_json_on:   db "[json] constrained output on, fields=", 0
+-gmsg_fields:    db 10, 0
+-gmsg_json0:     db "[json] final_phase=", 0
+-gmsg_json1:     db " (7 = object closed) bad_tokens=", 0
+ gmsg_spec_off:  db "[spec] disabled (needs greedy temp=0, json=0, no bio flags, batch buffers)", 10, 0
+ 
+ section .data
+@@ -702,19 +152,9 @@ align 4
+ 
+ section .bss
+ alignb 8
+-gb_jst:         resq 1
+-gb_tmp_st:      resq 1
+-gb_cnt_masked:  resq 1
+-gb_json:        resd 1
+ gb_spec:        resd 1
+-gb_nf:          resd 1
+-gb_cnt_bad:     resd 1
+ alignb 16
+-gb_fields:      resb 16 * (GB_MAXF + 1)
+-gb_enum_tab:    resb 8 * GB_MAXE
+-gb_lit:         resb 512
+-gb_enum_buf:    resb 1024
+-gb_schema_src:  resb 512
+ section .text
+ 
+ %include "gb22_spec.inc"
++%include "gb22_json.inc"   ; [1P7B] JSON code shared with the Linux CLI
+diff --git a/02-baremetal-os/kernel.asm b/02-baremetal-os/kernel.asm
+index d9d9b57..51a465f 100644
+--- a/02-baremetal-os/kernel.asm
++++ b/02-baremetal-os/kernel.asm
+@@ -1837,7 +1837,7 @@ msg_err_avx2:   db "[FATAL] CPU lacks AVX2+FMA+XSAVE (use QEMU -cpu host)", 10,
+ msg_err_mb:     db "[FATAL] Invalid Multiboot 1 magic", 10, 0
+ msg_err_mod:    db "[FATAL] Missing .asmbin Multiboot module (pass -initrd model.asmbin)", 10, 0
+ msg_err_magic:  db "[FATAL] Invalid .asmbin magic (expected ASML)", 10, 0
+-msg_err_oom:    db "[FATAL] Not enough free physical RAM (use -m 2G)", 10, 0
++msg_err_oom:    db "[FATAL] Not enough free physical RAM (use -m 1G for 0.6B, -m 2G for 1.7B)", 10, 0
+ msg_err_model:  db "[FATAL] model_init failed (arena OOM or bad header)", 10, 0
+ 
+ ; ============================================================================
+diff --git a/Makefile b/Makefile
+index 7817176..f545985 100644
+--- a/Makefile
++++ b/Makefile
+@@ -133,7 +133,7 @@ $(FAST_Q8_STAMP): | $(BUILD)
+ $(BUILD)/%.o: $(SHARED_DIR)/%.asm $(SHARED_DIR)/gb22_batch.inc $(SHARED_DIR)/gb22_mmbatch.inc $(SHARED_DIR)/bio.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
+ 	$(NASM) $(AFLAGS) $< -o $@
+ 
+-$(BUILD)/main.o: $(P1_DIR)/main.asm $(SHARED_DIR)/gb22_spec.inc $(SHARED_DIR)/gb22_json_cli.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
++$(BUILD)/main.o: $(P1_DIR)/main.asm $(SHARED_DIR)/gb22_spec.inc $(SHARED_DIR)/gb22_json.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(FAST_Q8_STAMP) | $(BUILD)
+ 	$(NASM) $(AFLAGS) $< -o $@
+ 
+ $(BUILD)/test_math.o: $(P1_DIR)/test_math.asm $(SHARED_DIR)/constants.inc $(FAST_Q8_STAMP) | $(BUILD)
+@@ -155,7 +155,7 @@ check: $(TARGET)
+ $(OS_BUILD):
+ 	mkdir -p $(OS_BUILD)
+ 
+-$(OS_BUILD)/%.o: $(P2_DIR)/%.asm $(P2_DIR)/os_constants.inc $(P2_DIR)/bio_os.inc $(P2_DIR)/bio_router.inc $(P2_DIR)/gb22.inc $(SHARED_DIR)/gb22_spec.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
++$(OS_BUILD)/%.o: $(P2_DIR)/%.asm $(P2_DIR)/os_constants.inc $(P2_DIR)/bio_os.inc $(P2_DIR)/bio_router.inc $(P2_DIR)/gb22.inc $(SHARED_DIR)/gb22_spec.inc $(SHARED_DIR)/gb22_json.inc $(SHARED_DIR)/constants.inc $(SHARED_DIR)/isa.inc $(SHARED_DIR)/sse2_compat.inc $(FAST_Q8_STAMP) | $(OS_BUILD)
+ 	$(NASM) $(OS_AFLAGS) $< -o $@
+ 
+ $(OS_BUILD)/fbcon.o: $(P2_DIR)/font8x8.inc
+diff --git a/scripts/bench_ab.py b/scripts/bench_ab.py
+new file mode 100755
+index 0000000..49615d1
+--- /dev/null
++++ b/scripts/bench_ab.py
+@@ -0,0 +1,22 @@
++#!/usr/bin/env python3
++"""[1P7B] Interleaved A/B decode-speed bench, 0.6B vs 1.7B, native AVX2 CLI. Same prompt, greedy.
++Rounds alternate models so both see the same background load; loadavg is recorded per run."""
++import json, os, re, subprocess, statistics, sys
++ROOT = "/workspace/llm-asm-1p7b"; BIN = f"{ROOT}/build-native/asm-llm"
++M = {"0.6b": f"{ROOT}/models/qwen3-0.6b-q8_0.asmbin", "1.7b": f"{ROOT}/models/qwen3-1.7b-q8_0.asmbin"}
++P = "Write a short paragraph about why regular exercise is good for your health."
++DC = re.compile(r"decode : (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s"); PF = re.compile(r"prefill: (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s")
++OUT = f"{ROOT}/results/bench_ab.jsonl"; ROUNDS = int(sys.argv[1]) if len(sys.argv) > 1 else 5
++res = {}
++for t in (1, 2, 4):
++    for r in range(ROUNDS):
++        for m in (["0.6b", "1.7b"] if r % 2 == 0 else ["1.7b", "0.6b"]):
++            la = os.getloadavg()[0]
++            p = subprocess.run([BIN, "-m", M[m], "-p", P, "-n", "64", "-t", str(t)], capture_output=True, text=True)
++            d = DC.search(p.stderr); f = PF.search(p.stderr)
++            row = {"model": m, "threads": t, "round": r, "loadavg1": round(la, 2), "gen_tokens": int(d[1]), "decode_tps": float(d[3]),
++                   "prefill_tps": float(f[3]), "label": "valid" if p.returncode == 0 else "invalid"}
++            open(OUT, "a").write(json.dumps(row) + "\n"); res.setdefault((m, t), []).append(row["decode_tps"])
++            print(json.dumps(row), flush=True)
++for (m, t), v in sorted(res.items()):
++    print(f"SUMMARY {m} t={t} median={statistics.median(v):.2f} max={max(v):.2f} n={len(v)}")
+diff --git a/scripts/gb22_vm.py b/scripts/gb22_vm.py
+old mode 100644
+new mode 100755
+index 08c4542..a84c79d
+--- a/scripts/gb22_vm.py
++++ b/scripts/gb22_vm.py
+@@ -2,8 +2,9 @@
+ """GB-22 launcher: QEMU TCG only (KVM is broken on this box; never use -accel kvm)."""
+ import os, re, subprocess, time, json, sys
+ QEMU = "/usr/bin/qemu-system-x86_64"
+-MODEL = "/workspace/llm-asm-review/models/qwen3-0.6b-q8_0.asmbin"   # read-only use
+-KDEF = "/workspace/llm-asm-gb22/build-gb22/asm-llm-os.elf"
++MODEL = os.environ.get("MODEL", "/workspace/llm-asm-1p7b/models/qwen3-0.6b-q8_0.asmbin")  # [1P7B] pick by file
++MEM = os.environ.get("MEM", "1G")  # [1P7B] 1.7B needs more guest RAM
++KDEF = "/workspace/llm-asm-1p7b/build-1p7b/asm-llm-os.elf"
+ PF = re.compile(r"prefill: (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s\)")
+ DC = re.compile(r"decode : (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s")
+ RT = re.compile(r"\[bio\] router type=(\w+) budget=(\d+) think=(\d)")
+@@ -11,14 +12,14 @@ GEN = re.compile(r"PROMPT_TOKENS:[\d,]*\n(.*?)\nGEN_TOKENS:([\d,]*)", re.S)
+ SPEC = re.compile(r"\[spec\] passes=(\d+) drafted=(\d+) accepted=(\d+) emitted=(\d+)")
+ JS = re.compile(r"\[json\] (.*)")
+ 
+-def run_vm(prompt, n, flags=None, timeout=900, kernel=KDEF, raw=1, tag="x"):
++def run_vm(prompt, n, flags=None, timeout=900, kernel=KDEF, raw=1, tag="x", model=None, mem=None):
+     flags = flags or {}
+     log = f"/tmp/gb22_{os.getpid()}_{tag}.log"
+     if os.path.exists(log): os.remove(log)
+     app = f'prompt="{prompt}" max_tokens={n} ctx=1024 think=0 shutdown=1 print_tokens=1 raw={raw}'
+     for k, v in flags.items(): app += f" {k}={v}"
+-    cmd = [QEMU, "-accel", "tcg,thread=multi", "-cpu", "Nehalem", "-m", "1G", "-smp", "2",
+-           "-kernel", kernel, "-initrd", MODEL, "-append", app,
++    cmd = [QEMU, "-accel", "tcg,thread=multi", "-cpu", "Nehalem", "-m", mem or MEM, "-smp", "2",
++           "-kernel", kernel, "-initrd", model or MODEL, "-append", app,
+            "-display", "none", "-no-reboot", "-serial", f"file:{log}", "-monitor", "none",
+            "-device", "isa-debug-exit,iobase=0x501,iosize=0x02"]
+     t0 = time.time()
+diff --git a/scripts/mem_probe.sh b/scripts/mem_probe.sh
+new file mode 100755
+index 0000000..b76fd98
+--- /dev/null
++++ b/scripts/mem_probe.sh
+@@ -0,0 +1,17 @@
++#!/usr/bin/env bash
++# [1P7B] init-only probe: boot the kernel with MODEL at -m MEM, stop as soon as the banner
++# (RAM/Arena/Model lines) or a FATAL line is printed. TCG only, never -accel kvm.
++MODEL=$1; MEM=$2; CTX=${CTX:-1024}; LOG=/tmp/memprobe_$$_$MEM.log; rm -f $LOG
++timeout 300 /usr/bin/qemu-system-x86_64 -accel tcg,thread=multi -cpu Nehalem -m $MEM -smp 2 \
++  -kernel /workspace/llm-asm-1p7b/build-1p7b/asm-llm-os.elf -initrd "$MODEL" \
++  -append "prompt=\"Hi\" max_tokens=1 ctx=$CTX think=0 shutdown=1 print_tokens=1 raw=0 router=0" \
++  -display none -no-reboot -serial file:$LOG -monitor none -device isa-debug-exit,iobase=0x501,iosize=0x02 &
++QP=$!; t0=$(date +%s)
++while kill -0 $QP 2>/dev/null; do
++  if grep -qE "FATAL|PROMPT_TOKENS|Prompt:" $LOG 2>/dev/null; then sleep 1; kill $QP 2>/dev/null; break; fi
++  sleep 1
++done
++wait $QP 2>/dev/null
++echo "== MEM=$MEM model=$(basename $MODEL) secs=$(( $(date +%s)-t0 ))"
++tr -d '\r' < $LOG | grep -E "RAM|Model|FATAL|ctx=|error" | head -6
++rm -f $LOG
+diff --git a/scripts/spec_1p7b_native.py b/scripts/spec_1p7b_native.py
+new file mode 100755
+index 0000000..25ecfa2
+--- /dev/null
++++ b/scripts/spec_1p7b_native.py
+@@ -0,0 +1,18 @@
++#!/usr/bin/env python3
++"""[1P7B] spec=1 vs greedy on Qwen3-1.7B, native AVX2 CLI, -n 128 -t 4, 1 rep each (light check, not the GB-22 3-rep table)."""
++import json, os, re, subprocess, sys
++sys.path.insert(0, "/workspace/llm-asm-1p7b/scripts")
++from spec_prompts import COPY, FREE
++ROOT = "/workspace/llm-asm-1p7b"; BIN = f"{ROOT}/build-native/asm-llm"; M = f"{ROOT}/models/qwen3-1.7b-q8_0.asmbin"
++DC = re.compile(r"decode : (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s"); G = re.compile(r"GEN_TOKENS:([\d,]*)")
++SP = re.compile(r"\[spec\] passes=(\d+) drafted=(\d+) accepted=(\d+) emitted=(\d+)")
++for cid, pr in COPY + FREE:
++    out = {}
++    for spec in (0, 1):
++        a = [BIN, "-m", M, "-p", pr, "-n", "128", "-t", "4", "--print-tokens"] + (["--spec", "--spec-k", "4"] if spec else [])
++        p = subprocess.run(a, capture_output=True, text=True); d = DC.search(p.stderr)
++        out[spec] = {"ms": float(d[2]), "tps": float(d[3]), "gen": G.search(p.stderr)[1], "spec": SP.search(p.stderr).groups() if SP.search(p.stderr) else None}
++    row = {"id": cid, "model": "1.7b", "identical": out[0]["gen"] == out[1]["gen"], "base_tps": out[0]["tps"], "spec_tps": out[1]["tps"],
++           "speedup": round(out[0]["ms"] / out[1]["ms"], 2), "spec_counts": out[1]["spec"], "loadavg1": round(os.getloadavg()[0], 2)}
++    row["label"] = "valid" if row["identical"] else "invalid"
++    open(f"{ROOT}/results/spec_1p7b_native.jsonl", "a").write(json.dumps(row) + "\n"); print(json.dumps(row), flush=True)
+diff --git a/scripts/test_1p7b_native.py b/scripts/test_1p7b_native.py
+new file mode 100755
+index 0000000..a95c738
+--- /dev/null
++++ b/scripts/test_1p7b_native.py
+@@ -0,0 +1,72 @@
++#!/usr/bin/env python3
++"""[1P7B] Native AVX2 Linux CLI tests for Qwen3-0.6B vs Qwen3-1.7B (same engine binary,
++model picked by file/header). JSON filter test = the GB-22 10 made-up requests, json=0 vs json=1.
++Speed: 3 reps, median decode tok/s. No QEMU, no KVM."""
++import json, os, re, statistics, subprocess, sys
++sys.path.insert(0, "/workspace/llm-asm-1p7b/scripts")
++import importlib.util
++spec = importlib.util.spec_from_file_location("tj", "/workspace/llm-asm-1p7b/scripts/test_json.py")
++tj = importlib.util.module_from_spec(spec); spec.loader.exec_module(tj)
++ROOT = "/workspace/llm-asm-1p7b"
++BIN = f"{ROOT}/build-native/asm-llm"
++MODELS = {"0.6b": f"{ROOT}/models/qwen3-0.6b-q8_0.asmbin", "1.7b": f"{ROOT}/models/qwen3-1.7b-q8_0.asmbin"}
++OUT = f"{ROOT}/results/native_1p7b.jsonl"
++PF = re.compile(r"prefill: (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s\)")
++DC = re.compile(r"decode : (\d+) tok in ([\d.]+) ms \(([\d.]+) tok/s")
++T = int(os.environ.get("T", "4")); REPS = int(os.environ.get("REPS", "3"))
++
++def run(model, prompt, n, extra=()):
++    p = subprocess.run([BIN, "-m", MODELS[model], "-p", prompt, "-n", str(n), "-t", str(T), *extra],
++                       capture_output=True, text=True, timeout=900)
++    err = p.stdout + "\n" + p.stderr
++    r = {"rc": p.returncode, "text": p.stdout.strip()}
++    m = PF.search(p.stderr)
++    if m: r.update(prompt_tokens=int(m[1]), prefill_tps=float(m[3]))
++    m = DC.search(p.stderr)
++    if m: r.update(gen_tokens=int(m[1]), decode_ms=float(m[2]), decode_tps=float(m[3]))
++    r["json_lines"] = re.findall(r"\[json\] (.*)", p.stderr)
++    r["ok"] = p.returncode == 0 and "decode_tps" in r
++    return r
++
++def reps(model, prompt, n, extra=()):
++    rs = [run(model, prompt, n, extra) for _ in range(REPS)]
++    texts = {r["text"] for r in rs}
++    base = dict(rs[0]); base["decode_tps_reps"] = [r.get("decode_tps") for r in rs]
++    ok = [r["decode_tps"] for r in rs if r["ok"]]
++    base["decode_tps_median"] = statistics.median(ok) if ok else None
++    base["deterministic"] = len(texts) == 1
++    base["label"] = "valid" if all(r["ok"] for r in rs) and len(texts) == 1 else "invalid"
++    return base
++
++def emit(row):
++    with open(OUT, "a") as f: f.write(json.dumps(row) + "\n")
++    print(json.dumps({k: row.get(k) for k in ("test", "model", "id", "json", "decode_tps_median", "gen_tokens", "n_fields_correct", "strict_valid_json", "label")}), flush=True)
++
++SMOKE = [("s1", "What is the capital of France? Answer in one sentence.", 40),
++         ("s2", "Summarise in one sentence: The clinic on King Street opens at 8 am on weekdays and 9 am on Saturdays, and is closed on Sundays and public holidays.", 60),
++         ("s3", "Classify this support ticket as billing, technical, account, complaint or other, and give one reason: 'I was charged twice for my October bill.'", 60)]
++BENCH = ("b1", "Write a short paragraph about why regular exercise is good for your health.", 128)
++
++if __name__ == "__main__":
++    what = sys.argv[1:] or ["smoke", "bench", "json"]
++    for model in MODELS:
++        if "smoke" in what:
++            for sid, pr, n in SMOKE:
++                r = reps(model, pr, n); r.update(test="smoke", model=model, id=sid, prompt=pr, threads=T); emit(r)
++        if "bench" in what:
++            for t in ([1, 4] if T == 4 else [T]):
++                T0 = T; globals()["T"] = t
++                r = reps(model, BENCH[1], BENCH[2]); r.update(test="bench", model=model, id=BENCH[0], threads=t); emit(r)
++                globals()["T"] = T0
++        if "json" in what:
++            for cid, req, exp in tj.CASES:
++                for js in (0, 1):
++                    r = reps(model, tj.INSTR + req, 80, ["--json"] if js else [])
++                    t, strict, lenient = tj.parse(r["text"])
++                    fields = {k: (lenient is not None and lenient.get(k, "MISSING") in exp[k]) for k in tj.KEYS}
++                    r.update(test="json", model=model, id=cid, json=js, request=req, text=t,
++                             strict_valid_json=strict is not None, schema_exact=tj.schema_ok(strict),
++                             lenient_parse=lenient is not None, fields_correct=fields,
++                             n_fields_correct=sum(fields.values()), threads=T)
++                    emit(r)
++    print("NATIVE_DONE", flush=True)
+diff --git a/scripts/test_json.py b/scripts/test_json.py
+old mode 100644
+new mode 100755
+index 4b81d47..bca117d
+--- a/scripts/test_json.py
++++ b/scripts/test_json.py
+@@ -2,9 +2,9 @@
+ """GB-22 test (a): constrained JSON, json=1 vs json=0, 10 made-up filter requests.
+ QEMU TCG only. Each prompt runs json=0 and json=1 at the same time (paired), router=0 for both."""
+ import json, sys, re, concurrent.futures as cf
+-sys.path.insert(0, "/workspace/llm-asm-gb22/scripts")
++sys.path.insert(0, "/workspace/llm-asm-1p7b/scripts")
+ from gb22_vm import run_vm
+-OUT = "/workspace/llm-asm-gb22/results/json_test.jsonl"
++OUT = "/workspace/llm-asm-1p7b/results/json_test_tcg.jsonl"
+ INSTR = ("Today is 2026-12-05. Convert the request into a JSON search filter with keys parish, "
+          "status (pending, approved, rejected or any), date_from and date_to (YYYY-MM-DD or null). "
+          "Reply with JSON only. Request: ")
+diff --git a/shared/gb22_json_cli.inc b/shared/gb22_json.inc
+similarity index 92%
+rename from shared/gb22_json_cli.inc
+rename to shared/gb22_json.inc
+index d4b4952..b779e94 100644
+--- a/shared/gb22_json_cli.inc
++++ b/shared/gb22_json.inc
+@@ -1,9 +1,19 @@
+-; gb22_json_cli.inc - [API] constrained JSON for the Linux CLI (extracted from 02-baremetal-os/gb22.inc: compile, feed, tok_ok, mask, advance). Compile banner goes to stderr.
++; ============================================================================
++; gb22_json.inc - [GB22] constrained-JSON schema compiler, byte state machine,
++; logit mask and advance. Shared by the bare-metal kernel (02-baremetal-os/
++; gb22.inc) and the Linux CLI (01-qwen3-inference/main.asm, --json).
++; [1P7B] split out of gb22.inc unchanged so the CLI can run the JSON tests on
++; real AVX2 hardware. Needs: g_ctx, write_cstr, write_u64, GB_* defines.
++; ============================================================================
++%ifndef GB_SPECIAL
+ %define GB_SPECIAL   151643
+ %define GB_MAXF      8
+ %define GB_MAXE      64
+ %define GB_SMAX      48
++%endif
++
+ section .text
++; ----------------------------------------------------------------------------
+ ; void gb_json_compile(void) - schema text -> field table + literals.
+ ; Called once after the cmdline is parsed (only if json=1).
+ ; ----------------------------------------------------------------------------
+@@ -141,13 +151,13 @@ gb_json_compile:
+     mov     byte [rdi + r13], '}'
+     mov     [rel gb_nf], r12d
+     ; report
+-    mov     edi, 2
++    mov     edi, [rel gb_log_fd]
+     lea     rsi, [rel gmsg_json_on]
+     call    write_cstr
+-    mov     edi, 2
++    mov     edi, [rel gb_log_fd]
+     mov     esi, [rel gb_nf]
+     call    write_u64
+-    mov     edi, 2
++    mov     edi, [rel gb_log_fd]
+     lea     rsi, [rel gmsg_fields]
+     call    write_cstr
+     pop     r15
+@@ -544,6 +554,33 @@ gb_json_advance:
+     inc     dword [rel gb_cnt_bad]
+     ret
+ 
++
++; void gb_print_json(int fd in edi): "[json] final_phase=N (7 = object closed) bad_tokens=M\n"
++gb_print_json:
++    push    rbx
++    mov     ebx, edi
++    cmp     dword [rel gb_json], 0
++    je      .ret
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_json0]
++    call    write_cstr
++    mov     rax, [rel gb_jst]
++    movzx   esi, ah
++    mov     edi, ebx
++    call    write_u64
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_json1]
++    call    write_cstr
++    mov     edi, ebx
++    mov     esi, [rel gb_cnt_bad]
++    call    write_u64
++    mov     edi, ebx
++    lea     rsi, [rel gmsg_fields]
++    call    write_cstr
++.ret:
++    pop     rbx
++    ret
++
+ section .rodata
+ gs_name_filter: db "filter", 0
+ gs_name_ticket: db "ticket", 0
+@@ -554,8 +591,13 @@ gmsg_json_on:   db "[json] constrained output on, fields=", 0
+ gmsg_fields:    db 10, 0
+ gmsg_json0:     db "[json] final_phase=", 0
+ gmsg_json1:     db " (7 = object closed) bad_tokens=", 0
++
++section .data
++align 4
++gb_log_fd:      dd 1          ; [1P7B] fd for the compile banner (CLI sets 2)
++
+ section .bss
+-alignb 8
++alignb 16
+ gb_jst:         resq 1
+ gb_tmp_st:      resq 1
+ gb_cnt_masked:  resq 1
+@@ -569,26 +611,3 @@ gb_lit:         resb 512
+ gb_enum_buf:    resb 1024
+ gb_schema_src:  resb 512
+ section .text
+-; void gb_print_json_stats(void) -> stderr
+-gb_print_json_stats:
+-    cmp     dword [rel gb_json], 0
+-    je      .r
+-    sub     rsp, 8
+-    mov     edi, 2
+-    lea     rsi, [rel gmsg_json0]
+-    call    write_cstr
+-    mov     rax, [rel gb_jst]
+-    movzx   esi, ah
+-    mov     edi, 2
+-    call    write_u64
+-    mov     edi, 2
+-    lea     rsi, [rel gmsg_json1]
+-    call    write_cstr
+-    mov     edi, 2
+-    mov     esi, [rel gb_cnt_bad]
+-    call    write_u64
+-    mov     edi, 2
+-    lea     rsi, [rel msg_nl]
+-    call    write_cstr
+-    add     rsp, 8
+-.r: ret

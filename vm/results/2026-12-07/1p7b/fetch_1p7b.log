@@ -1,0 +1,29 @@
+[fetch] https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/config.json
+models/qwen3-1.7b-bf16/config.json: OK
+[fetch] https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/tokenizer.json
+models/qwen3-1.7b-bf16/tokenizer.json: OK
+[fetch] https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/model-00001-of-00002.safetensors
+models/qwen3-1.7b-bf16/model-00001-of-00002.safetensors: OK
+[fetch] https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/model-00002-of-00002.safetensors
+models/qwen3-1.7b-bf16/model-00002-of-00002.safetensors: OK
+merged 311 tensors, 4063479808 bytes -> models/qwen3-1.7b-bf16/model.safetensors.merged
+Checkpoint: 1 file(s), 311 tensors; dim=2048 hidden=6144 layers=28 heads=16/8 head_dim=128 vocab=151936
+Tokenizer: 151387 merges in 524288 slots (load=0.289, avg_probe=1.20, max_probe=13), tok_bytes=976,309 B
+Expected output size: 1,838,448,832 bytes (1.71 GiB)
+Quantizing embed_tokens (151936, 2048) -> Q8_0 (scale_dtype=fp16, v2)...
+Verified embed_tokens == lm_head exact (max_diff=0.0)
+  Exported layer 7/28 (stride=53,494,784 B)
+  Exported layer 14/28 (stride=53,494,784 B)
+  Exported layer 21/28 (stride=53,494,784 B)
+  Exported layer 28/28 (stride=53,494,784 B)
+
+Export complete: models/qwen3-1.7b-q8_0.asmbin
+  Format       : .asmbin v2 (scale_dtype=fp16, flags=0x7)
+  Total size   : 1,838,448,832 bytes (1753.28 MiB)
+  off_tokenizer: 128
+  off_embed    : 9,973,952
+  off_layers   : 340,586,688 (stride=53,494,784 x 28)
+  off_final_nrm: 1,838,440,640
+  Elapsed      : 21.74 s
+-rw-r--r-- 1 box box 1838448832 Dec  7 10:54 models/qwen3-1.7b-q8_0.asmbin
+91efa3f29bc5131512a9b3da9b324913e2c9b0abb62f4d472772207829055348  models/qwen3-1.7b-q8_0.asmbin

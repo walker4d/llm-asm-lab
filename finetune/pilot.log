@@ -1,0 +1,115 @@
+[NbConvertApp] Making directory pilot-run-nb
+[NbConvertApp] Converting notebook llm_asm_filter_json_lora.ipynb to notebook
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+Cloning into 'llama.cpp'...
+Traceback (most recent call last):
+  File "/workspace/llm-asm-finetune/.venv/bin/jupyter-nbconvert", line 8, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/jupyter_core/application.py", line 284, in launch_instance
+    super().launch_instance(argv=argv, **kwargs)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/traitlets/config/application.py", line 1080, in launch_instance
+    app.start()
+    ~~~~~~~~~^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/nbconvertapp.py", line 420, in start
+    self.convert_notebooks()
+    ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/nbconvertapp.py", line 597, in convert_notebooks
+    self.convert_single_notebook(notebook_filename)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/nbconvertapp.py", line 563, in convert_single_notebook
+    output, resources = self.export_single_notebook(
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        notebook_filename, resources, input_buffer=input_buffer
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/nbconvertapp.py", line 487, in export_single_notebook
+    output, resources = self.exporter.from_filename(
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        notebook_filename, resources=resources
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/exporters/exporter.py", line 201, in from_filename
+    return self.from_file(f, resources=resources, **kw)
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/exporters/exporter.py", line 220, in from_file
+    return self.from_notebook_node(
+           ~~~~~~~~~~~~~~~~~~~~~~~^
+        nbformat.read(file_stream, as_version=4), resources=resources, **kw
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/exporters/notebook.py", line 36, in from_notebook_node
+    nb_copy, resources = super().from_notebook_node(nb, resources, **kw)
+                         ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/exporters/exporter.py", line 154, in from_notebook_node
+    nb_copy, resources = self._preprocess(nb_copy, resources)
+                         ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/exporters/exporter.py", line 353, in _preprocess
+    nbc, resc = preprocessor(nbc, resc)
+                ~~~~~~~~~~~~^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/preprocessors/base.py", line 48, in __call__
+    return self.preprocess(nb, resources)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/preprocessors/execute.py", line 103, in preprocess
+    self.preprocess_cell(cell, resources, index)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbconvert/preprocessors/execute.py", line 124, in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/jupyter_core/utils/__init__.py", line 165, in wrapped
+    return loop.run_until_complete(inner)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbclient/client.py", line 1062, in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+  File "/workspace/llm-asm-finetune/.venv/lib/python3.13/site-packages/nbclient/client.py", line 918, in _check_raise_for_error
+    raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+------------------
+cands = [EXPORTER, "export_weights.py", "/content/export_weights.py", "/kaggle/working/export_weights.py", "/kaggle/input/export-weights/export_weights.py"]
+exporter = next((c for c in cands if c and os.path.exists(c)), None)
+ASMBIN = os.path.abspath("qwen3-1.7b-filterjson-q8_0.asmbin") if "1.7" in MODEL_ID else os.path.abspath("qwen3-filterjson-q8_0.asmbin")
+if exporter:
+    r = subprocess.run([sys.executable, exporter, "--model-dir", "merged-hf", "--out", ASMBIN, "--scale-dtype", "fp16"], capture_output=True, text=True)
+    print(r.stdout[-800:], r.stderr[-800:])
+    assert r.returncode == 0, "export failed"
+    print("ASMBIN:", ASMBIN, "%.2f GB" % (os.path.getsize(ASMBIN) / 1e9))
+else:
+    print("export_weights.py not found. On your own machine run:\n  python3 scripts/export_weights.py --model-dir <unzipped merged-hf> --out models/qwen3-1.7b-filterjson-q8_0.asmbin --scale-dtype fp16")
+------------------
+
+----- stdout -----
+ Traceback (most recent call last):
+  File "/workspace/llm-asm-finetune/tools/export_weights.py", line 626, in <module>
+    main()
+    ~~~~^^
+  File "/workspace/llm-asm-finetune/tools/export_weights.py", line 619, in main
+    export_model(args.model_dir, args.out, args.max_seq_len, scale_dtype=args.scale_dtype)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/llm-asm-finetune/tools/export_weights.py", line 480, in export_model
+    c = read_config(model_dir)
+  File "/workspace/llm-asm-finetune/tools/export_weights.py", line 392, in read_config
+    rope_theta=float(cfg["rope_theta"]),
+                     ~~~^^^^^^^^^^^^^^
+KeyError: 'rope_theta'
+------------------
+
+[31m---------------------------------------------------------------------------[39m
+[31mAssertionError[39m                            Traceback (most recent call last)
+[36mCell[39m[36m [39m[32mIn[11][39m[32m, line 7[39m
+[32m      3[39m ASMBIN = os.path.abspath([33m"qwen3-1.7b-filterjson-q8_0.asmbin"[39m) [38;5;28;01mif[39;00m [33m"1.7"[39m [38;5;28;01min[39;00m MODEL_ID [38;5;28;01melse[39;00m os.path.abspath([33m"qwen3-filterjson-q8_0.asmbin"[39m)
+[32m      4[39m [38;5;28;01mif[39;00m exporter:
+[32m      5[39m     r = subprocess.run([sys.executable, exporter, [33m"--model-dir"[39m, [33m"merged-hf"[39m, [33m"--out"[39m, ASMBIN, [33m"--scale-dtype"[39m, [33m"fp16"[39m], capture_output=[38;5;28;01mTrue[39;00m, text=[38;5;28;01mTrue[39;00m)
+[32m      6[39m     print(r.stdout[-[32m800[39m:], r.stderr[-[32m800[39m:])
+[32m----> [39m[32m7[39m     [38;5;28;01massert[39;00m r.returncode == [32m0[39m, [33m"export failed"[39m
+[32m      8[39m     print([33m"ASMBIN:"[39m, ASMBIN, [33m"%.2f GB"[39m % (os.path.getsize(ASMBIN) / [32m1e9[39m))
+[32m      9[39m [38;5;28;01melse[39;00m:
+[32m     10[39m     print([33m"export_weights.py not found. On your own machine run:\n  python3 scripts/export_weights.py --model-dir <unzipped merged-hf> --out models/qwen3-1.7b-filterjson-q8_0.asmbin --scale-dtype fp16"[39m)
+
+[31mAssertionError[39m: export failed
+

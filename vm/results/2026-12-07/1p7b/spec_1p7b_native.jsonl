@@ -1,0 +1,8 @@
+{"id": "c1", "model": "1.7b", "identical": true, "base_tps": 20.5, "spec_tps": 35.92, "speedup": 1.75, "spec_counts": ["12", "40", "38", "50"], "loadavg1": 2.47, "label": "valid"}
+{"id": "c2", "model": "1.7b", "identical": true, "base_tps": 19.8, "spec_tps": 27.89, "speedup": 1.41, "spec_counts": ["19", "40", "27", "46"], "loadavg1": 2.78, "label": "valid"}
+{"id": "c3", "model": "1.7b", "identical": true, "base_tps": 16.93, "spec_tps": 20.41, "speedup": 1.21, "spec_counts": ["37", "52", "24", "61"], "loadavg1": 3.28, "label": "valid"}
+{"id": "c4", "model": "1.7b", "identical": true, "base_tps": 18.2, "spec_tps": 27.86, "speedup": 1.53, "spec_counts": ["17", "52", "39", "55"], "loadavg1": 3.59, "label": "valid"}
+{"id": "c5", "model": "1.7b", "identical": true, "base_tps": 16.32, "spec_tps": 18.24, "speedup": 1.12, "spec_counts": ["64", "92", "51", "115"], "loadavg1": 4.44, "label": "valid"}
+{"id": "f1", "model": "1.7b", "identical": true, "base_tps": 16.81, "spec_tps": 15.41, "speedup": 0.92, "spec_counts": ["123", "62", "2", "125"], "loadavg1": 5.16, "label": "valid"}
+{"id": "f2", "model": "1.7b", "identical": true, "base_tps": 15.83, "spec_tps": 17.88, "speedup": 1.13, "spec_counts": ["74", "8", "0", "74"], "loadavg1": 5.44, "label": "valid"}
+{"id": "f3", "model": "1.7b", "identical": true, "base_tps": 16.28, "spec_tps": 16.19, "speedup": 0.99, "spec_counts": ["125", "28", "2", "128"], "loadavg1": 5.87, "label": "valid"}

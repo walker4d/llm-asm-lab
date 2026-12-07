@@ -308,3 +308,20 @@ Two passes is roughly a wash on accuracy but makes things up four times as often
   - VALID, API native client suite (`vm/results/2026-12-07/api/`): 12/12. QEMU TCG subset: 5 valid, 7 pending. WHPX and KVM pending.
 - KVM on the box is still unusable (Firecracker snapshot restore loses VMX state), so VM numbers are TCG.
 - Next: switch the default model to Qwen3-1.7B (in progress) and LoRA fine-tune it for filter JSON.
+
+## 2026-12-07 — Qwen3-1.7B support and filter-JSON fine-tune kit
+
+- `vm/design/qwen3_1p7b.patch` is incremental over `vm/design/gb22_json_spec_api.patch` applied to the 3ab04bd / d411490 router-default tree. Apply in that order (`git apply` each file; no path strip). It does not change the engine to load 1.7B (dims were already generic). It:
+  - shares JSON-constrained decoding between the kernel and the Linux CLI via `shared/gb22_json.inc` (this replaces `shared/gb22_json_cli.inc`)
+  - updates the CLI banner to "Qwen3 0.6B/1.7B" and the kernel OOM line to "use -m 1G for 0.6B, -m 2G for 1.7B"
+  - adds 1.7B helper scripts (`scripts/bench_ab.py`, `scripts/mem_probe.sh`, `scripts/test_1p7b_native.py`, `scripts/spec_1p7b_native.py`) and MODEL/MEM knobs on `scripts/gb22_vm.py`
+  - keeps `--chatml` from the GB-22 API patch
+- The working copy's original `1p7b.patch` was cut against a local GB-22 tree that did not yet have the CLI `--json` / `--chatml` work in the pushed GB-22 patch, so that file does not apply on top of `gb22_json_spec_api.patch`. The bundled patch is the same 1.7B work rebased onto 3ab04bd + the repo GB-22 patch; `git apply --check` and `git apply` succeeded on a clean 3ab04bd checkout after that patch.
+- How to get the 1.7B weights: `bash scripts/ci_fetch_model.sh 1.7b` (official safetensors → `.asmbin`; not GGUF). Guest RAM: `-m 2G` minimum at ctx=1024, `-m 2304M` at ctx=2048; recommend `-m 2560M`.
+- Results (`vm/results/2026-12-07/1p7b/`, labels as recorded):
+  - VALID, native AVX2 A/B speed (`bench_ab.jsonl`): 1.7B is 2.4–2.7× slower than 0.6B (19.3 vs 51.8 tok/s on 4 threads). An earlier contended run is kept as INVALID in `bench_ab_contended.jsonl`.
+  - VALID, JSON filter test, 10 made-up requests, native: 1.7B fields 36/40 with `--json` and 37/40 without; 10/10 strict JSON either way. 0.6B was 34/40 with `--json` and 0/10 strict without.
+  - VALID, TCG smoke (one prompt, `-m 2G`): token IDs identical to native; decode 0.28 tok/s. JSON on 1.7B under the TCG kernel: PENDING.
+  - VALID, spec on 1.7B native (1 rep): output identical to greedy; c1 1.75×.
+- `finetune/`: synthetic 1,500 / 200 / 200 filter-JSON LoRA kit (public/synthetic data only; the 10 GB-22 cases are eval-only) and a Colab notebook. CPU pilot on Qwen3-0.6B (VALID, a pipeline proof, not the 1.7B result): field accuracy 53.1% → 78.1% on 32 test rows; GB-22 cases 33/40 → 40/40. On the native engine with json=1, the converted pilot scored 40/40 and 77.3%. Full 1.7B T4 training: PENDING (run on Colab; upload this repo's `upstream/scripts/export_weights.py`).
+- KVM on the box is still unusable; `-accel kvm` was not used. The 250-question eval was not run.

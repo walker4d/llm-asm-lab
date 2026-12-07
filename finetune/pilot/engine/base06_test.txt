@@ -1,0 +1,34 @@
+te0000 3/4 strict=True tps=40.56  {"parish": "St. Thomas", "status": "approved", "date_from": "2026-12-29", "date_to": null}
+te0001 1/4 strict=True tps=44.6  {"parish": "any", "status": "approved", "date_from": "2025-03-31", "date_to": "2025-06-30"}
+te0002 3/4 strict=True tps=40.46  {"parish": "St. Andrew", "status": "approved", "date_from": "2027-02-25", "date_to": null}
+te0003 2/4 strict=True tps=45.9  {"parish": "St. Elizabeth", "status": "pending", "date_from": "2026-07-07", "date_to": null}
+te0004 4/4 strict=True tps=37.29  {"parish": "St. Andrew", "status": "pending", "date_from": "2025-01-08", "date_to": null}
+te0005 2/4 strict=True tps=47.4  {"parish": "St. James", "status": "pending", "date_from": "2025-10-03", "date_to": "2025-10-23"}
+te0006 4/4 strict=True tps=46.32  {"parish": "Westmoreland", "status": "approved", "date_from": "2024-01-01", "date_to": "2024-12-31"}
+te0007 3/4 strict=True tps=44.23  {"parish": "Westmoreland", "status": "pending", "date_from": "2025-11-27", "date_to": null}
+te0008 2/4 strict=True tps=35.38  {"parish": "St. Thomas", "status": "pending", "date_from": "2027-04-05", "date_to": null}
+te0009 3/4 strict=True tps=39.86  {"parish": "St. Andrew", "status": "rejected", "date_from": "2025-11-28", "date_to": null}
+te0010 3/4 strict=True tps=41.6  {"parish": "St. Thomas", "status": "rejected", "date_from": "2024-12-01", "date_to": null}
+te0011 2/4 strict=True tps=40.69  {"parish": "St. James", "status": "rejected", "date_from": "2026-10-24", "date_to": null}
+te0012 2/4 strict=True tps=41.46  {"parish": "St. Elizabeth", "status": "rejected", "date_from": "2026-08-22", "date_to": null}
+te0013 3/4 strict=True tps=48.41  {"parish": "Westmoreland", "status": "pending", "date_from": "2025-05-24", "date_to": null}
+te0014 2/4 strict=True tps=47.7  {"parish": "any", "status": "rejected", "date_from": "2027-06-10", "date_to": "2027-06-10"}
+te0015 2/4 strict=True tps=43.54  {"parish": "Hanover", "status": "approved", "date_from": "2026-12-05", "date_to": null}
+te0016 2/4 strict=True tps=44.22  {"parish": "St. James", "status": "pending", "date_from": "2027-06-19", "date_to": null}
+te0017 4/4 strict=True tps=45.84  {"parish": "Hanover", "status": "any", "date_from": "2025-11-19", "date_to": "2025-12-26"}
+te0018 3/4 strict=True tps=40.02  {"parish": "Hanover", "status": "pending", "date_from": "2025-05-12", "date_to": null}
+te0019 2/4 strict=True tps=40.52  {"parish": "Clarendon", "status": "approved", "date_from": "2025-12-13", "date_to": null}
+te0020 3/4 strict=True tps=46.28  {"parish": "Portland", "status": "pending", "date_from": "2026-03-28", "date_to": null}
+te0021 4/4 strict=True tps=43.85  {"parish": "St. Mary", "status": "pending", "date_from": "2026-01-17", "date_to": null}
+te0022 2/4 strict=True tps=44.22  {"parish": "St. Andrew", "status": "rejected", "date_from": "2026-09-22", "date_to": null}
+te0023 3/4 strict=True tps=47.0  {"parish": "Manchester", "status": "approved", "date_from": "2026-04-01", "date_to": "2026-07-01"}
+te0024 2/4 strict=True tps=37.98  {"parish": "Clarendon", "status": "pending", "date_from": "2025-01-01", "date_to": "2025-03-01"}
+te0025 3/4 strict=True tps=42.59  {"parish": "St. Thomas", "status": "rejected", "date_from": "2027-01-06", "date_to": null}
+te0026 3/4 strict=True tps=39.09  {"parish": "Manchester", "status": "any", "date_from": "2026-04-14", "date_to": "2026-04-14"}
+te0027 2/4 strict=True tps=39.72  {"parish": "Hanover", "status": "approved", "date_from": "2027-03-06", "date_to": null}
+te0028 2/4 strict=True tps=45.32  {"parish": "St. Thomas", "status": "pending", "date_from": "2025-09-01", "date_to": null}
+te0029 2/4 strict=True tps=44.2  {"parish": "Hanover", "status": "rejected", "date_from": "2027-04-22", "date_to": null}
+te0030 1/4 strict=True tps=45.62  {"parish": "St. Ann", "status": "pending", "date_from": "2026-12-05", "date_to": null}
+te0031 1/4 strict=True tps=44.41  {"parish": "St. Ann", "status": "pending", "date_from": "2025-01-25", "date_to": null}
+
+SUMMARY model=qwen3-0.6b-q8_0.asmbin json=1 split=test n=32: fields 80/128 (62.5%), all-4 4/32, strict JSON 32/32

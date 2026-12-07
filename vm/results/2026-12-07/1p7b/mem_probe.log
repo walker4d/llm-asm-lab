@@ -1,0 +1,33 @@
+qemu-system-x86_64: multiboot knows VBE. we don't
+== MEM=1G model=qwen3-1.7b-q8_0.asmbin secs=7
+[FATAL] Not enough free physical RAM (use -m 2G)
+qemu-system-x86_64: multiboot knows VBE. we don't
+qemu-system-x86_64: terminating on signal 15 from pid 422598 (timeout)
+== MEM=2G model=qwen3-1.7b-q8_0.asmbin secs=5
+  RAM   : 2047 MiB | Arena: 225 MiB | Boot: 220.50 ms
+  Model : Qwen3-1.7B Q8_0 (1753 MiB @ 0x00385000, 28L, ctx=1024)
+qemu-system-x86_64: multiboot knows VBE. we don't
+qemu-system-x86_64: terminating on signal 15 from pid 422713 (timeout)
+== MEM=2304M model=qwen3-1.7b-q8_0.asmbin secs=4
+  RAM   : 2303 MiB | Arena: 225 MiB | Boot: 226.27 ms
+  Model : Qwen3-1.7B Q8_0 (1753 MiB @ 0x00385000, 28L, ctx=1024)
+qemu-system-x86_64: multiboot knows VBE. we don't
+qemu-system-x86_64: terminating on signal 15 from pid 422775 (timeout)
+== MEM=2560M model=qwen3-1.7b-q8_0.asmbin secs=3
+  RAM   : 2559 MiB | Arena: 225 MiB | Boot: 109.10 ms
+  Model : Qwen3-1.7B Q8_0 (1753 MiB @ 0x00385000, 28L, ctx=1024)
+qemu-system-x86_64: multiboot knows VBE. we don't
+qemu-system-x86_64: terminating on signal 15 from pid 422814 (timeout)
+== MEM=3G model=qwen3-1.7b-q8_0.asmbin secs=3
+  RAM   : 3071 MiB | Arena: 225 MiB | Boot: 219.18 ms
+  Model : Qwen3-1.7B Q8_0 (1753 MiB @ 0x00385000, 28L, ctx=1024)
+== MEM=1G model=qwen3-0.6b-q8_0.asmbin secs=3
+  RAM   : 1023 MiB | Arena: 225 MiB | Boot: 176.90 ms
+  Model : Qwen3-0.6B Q8_0 (614 MiB @ 0x00385000, 28L, ctx=1024)
+== MEM=1920M model=qwen3-1.7b-q8_0.asmbin secs=3
+[FATAL] model_init failed (arena OOM or bad header)
+== MEM=2G model=qwen3-1.7b-q8_0.asmbin secs=3
+[FATAL] model_init failed (arena OOM or bad header)
+== MEM=2304M model=qwen3-1.7b-q8_0.asmbin secs=5
+  RAM   : 2303 MiB | Arena: 449 MiB | Boot: 445.19 ms
+  Model : Qwen3-1.7B Q8_0 (1753 MiB @ 0x00385000, 28L, ctx=2048)

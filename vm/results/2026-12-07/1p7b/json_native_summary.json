@@ -1,0 +1,80 @@
+{
+ "0.6b_json0": {
+  "n": 10,
+  "strict": 0,
+  "schema": 0,
+  "fields": 33,
+  "all4": 5,
+  "per_field": {
+   "parish": 10,
+   "status": 10,
+   "date_from": 7,
+   "date_to": 6
+  },
+  "mean_gen": 47.4,
+  "labels": {
+   "valid": 10
+  },
+  "json_lines": []
+ },
+ "0.6b_json1": {
+  "n": 10,
+  "strict": 10,
+  "schema": 10,
+  "fields": 34,
+  "all4": 6,
+  "per_field": {
+   "parish": 10,
+   "status": 10,
+   "date_from": 7,
+   "date_to": 7
+  },
+  "mean_gen": 37.4,
+  "labels": {
+   "valid": 10
+  },
+  "json_lines": [
+   "constrained output on, fields=4",
+   "final_phase=7 (7 = object closed) bad_tokens=0"
+  ]
+ },
+ "1.7b_json0": {
+  "n": 10,
+  "strict": 10,
+  "schema": 10,
+  "fields": 37,
+  "all4": 8,
+  "per_field": {
+   "parish": 10,
+   "status": 10,
+   "date_from": 8,
+   "date_to": 9
+  },
+  "mean_gen": 47.4,
+  "labels": {
+   "valid": 10
+  },
+  "json_lines": []
+ },
+ "1.7b_json1": {
+  "n": 10,
+  "strict": 10,
+  "schema": 10,
+  "fields": 36,
+  "all4": 7,
+  "per_field": {
+   "parish": 10,
+   "status": 10,
+   "date_from": 7,
+   "date_to": 9
+  },
+  "mean_gen": 43.4,
+  "labels": {
+   "valid": 10
+  },
+  "json_lines": [
+   "constrained output on, fields=4",
+   "final_phase=7 (7 = object closed) bad_tokens=0"
+  ]
+ }
+}

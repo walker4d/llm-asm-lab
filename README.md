@@ -127,3 +127,10 @@ See `vm/HANDOFF.md` for details.
 - `json=1` is schema-masked decoding: 10/10 strict-valid JSON vs 0/10 without (VALID, TCG). Logs: `vm/results/2026-12-05/gb22/`.
 - `spec=1` is prompt-lookup speculative decoding. Output is identical to greedy; 1.18-1.94x on copy-heavy prompts on native AVX2, slower under TCG (VALID).
 - The stdlib OpenAI-compatible server is documented in `api/README.md` (`/v1/chat/completions`, `/v1/completions`, `/v1/models`, `/health`). Native client suite 12/12 VALID; WHPX and KVM are pending (`vm/results/2026-12-07/api/`).
+## Qwen3-1.7B and filter-JSON fine-tune kit (Dec 2026)
+
+- Qwen3-1.7B Q8_0 loads in the native CLI and the SSE2 kernel with no engine change (`bash scripts/ci_fetch_model.sh 1.7b`). Use `-m 2560M` in the guest (2G is the minimum at ctx=1024).
+- Design and measured results: `vm/design/QWEN3_1P7B.md`. Code: `vm/design/qwen3_1p7b.patch`, applied with `git apply` after `vm/design/gb22_json_spec_api.patch` on the 3ab04bd / router-default tree.
+- VALID native speed: 1.7B is about 2.4–2.7× slower than 0.6B (19.3 vs 51.8 tok/s on 4 threads). On the JSON filter test, fields went from 34/40 to 36/40 with `--json`, and 1.7B is 10/10 strict JSON even without the mask. Logs: `vm/results/2026-12-07/1p7b/`.
+- `finetune/` is a Colab/Kaggle LoRA kit for the filter-JSON task (1,500 / 200 / 200 synthetic examples). If you want the notebook to write the `.asmbin`, upload this repo's `upstream/scripts/export_weights.py`.
+- CPU pilot on Qwen3-0.6B (VALID, a pipeline proof, not the 1.7B result): field accuracy 53.1% → 78.1% on 32 test rows; GB-22 cases 40/40 after training (77.3% / 40/40 on the native engine with json=1). The full 1.7B T4 run is pending.

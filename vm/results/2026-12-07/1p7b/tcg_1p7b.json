@@ -1,0 +1,28 @@
+{
+ "wall_s": 95.15,
+ "ok": true,
+ "rc": 0,
+ "text": "The capital of France is Paris.",
+ "gen_ids": [
+  785,
+  6722,
+  315,
+  9625,
+  374,
+  12095,
+  13
+ ],
+ "prompt_tokens": 24,
+ "prefill_ms": 65166.07,
+ "prefill_tps": 0.37,
+ "gen_tokens": 7,
+ "decode_ms": 21695.58,
+ "decode_tps": 0.28,
+ "json_lines": [],
+ "serial_tail": "\n==============================================================================\n  asm-llm OS v2.0 | Bare-Metal Qwen3-1.7B in 100% Pure x86-64 Assembly\n==============================================================================\n  CPU   : Intel Core i7 9xx (Nehalem Class Core (SSE2, 2403 MHz)\n  SMP   : 2/2 x86-64 cores online (APIC INIT-SIPI-SIPI, lock-free)\n  RAM   : 2047 MiB | Arena: 225 MiB | Boot: 226.43 ms\n  Model : Qwen3-1.7B Q8_0 (1753 MiB @ 0x00385000, 28L, ctx=1024)\n==============================================================================\nPrompt: What is the capital of France? Answer in one sentence.\nPROMPT_TOKENS:151644,872,198,3838,374,279,6722,315,9625,30,21806,304,825,11652,13,151645,198,151644,77091,198,151667,271,151668,271\nThe capital of France is Paris.\nGEN_TOKENS:785,6722,315,9625,374,12095,13\n[asm-llm-os] prefill: 24 tok in 65166.07 ms (0.37 tok/s)\n[asm-llm-os] decode : 7 tok in 21695.58 ms (0.28 tok/s, cores=2) ctx=33/1024\n[asm-llm-os] boot   : ready 226.43 ms | boot->1st-tok 65398.67 ms\n",
+ "model": "1.7b",
+ "mem": "2G",
+ "cmd_flags": "-accel tcg,thread=multi -cpu Nehalem -m 2G -smp 2",
+ "loadavg1_end": 2.63330078125,
+ "label": "valid"
+}

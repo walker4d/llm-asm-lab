@@ -1,0 +1,34 @@
+te0000 3/4 strict=True tps=42.88  {"parish": "St. Thomas", "status": "approved", "date_from": "2026-12-29", "date_to": null}
+te0001 2/4 strict=True tps=35.68  {"parish": "Trelawny", "status": "approved", "date_from": "2025-04-01", "date_to": "2025-06-30"}
+te0002 3/4 strict=True tps=33.67  {"parish": "St. Andrew", "status": "approved", "date_from": "2027-02-25", "date_to": null}
+te0003 2/4 strict=True tps=35.86  {"parish": "St. Elizabeth", "status": "pending", "date_from": "2026-07-07", "date_to": "2026-07-13"}
+te0004 4/4 strict=True tps=34.41  {"parish": "St. Andrew", "status": "pending", "date_from": "2025-01-08", "date_to": null}
+te0005 3/4 strict=True tps=37.86  {"parish": "St. James", "status": "pending", "date_from": "2025-09-23", "date_to": "2025-10-03"}
+te0006 4/4 strict=True tps=39.7  {"parish": "Westmoreland", "status": "approved", "date_from": "2024-01-01", "date_to": "2024-12-31"}
+te0007 2/4 strict=True tps=37.6  {"parish": "Westmoreland", "status": "any", "date_from": "2025-11-27", "date_to": null}
+te0008 3/4 strict=True tps=46.34  {"parish": "St. Thomas", "status": "any", "date_from": "2027-04-05", "date_to": null}
+te0009 4/4 strict=True tps=39.52  {"parish": "St. Andrew", "status": "rejected", "date_from": null, "date_to": null}
+te0010 2/4 strict=True tps=44.54  {"parish": "St. Thomas", "status": "rejected", "date_from": null, "date_to": "2024-12-01"}
+te0011 4/4 strict=True tps=45.83  {"parish": "St. James", "status": "rejected", "date_from": null, "date_to": "2026-10-24"}
+te0012 3/4 strict=True tps=44.77  {"parish": "St. Elizabeth", "status": "rejected", "date_from": "2026-08-02", "date_to": "2026-08-22"}
+te0013 4/4 strict=True tps=44.69  {"parish": "Westmoreland", "status": "any", "date_from": "2025-05-24", "date_to": null}
+te0014 3/4 strict=True tps=44.17  {"parish": "Trelawny", "status": "rejected", "date_from": "2027-06-01", "date_to": "2027-06-10"}
+te0015 2/4 strict=True tps=44.23  {"parish": "Hanover", "status": "approved", "date_from": "2026-12-05", "date_to": "2026-12-11"}
+te0016 4/4 strict=True tps=43.7  {"parish": "St. James", "status": "pending", "date_from": "2027-04-01", "date_to": "2027-06-30"}
+te0017 4/4 strict=True tps=43.62  {"parish": "Hanover", "status": "any", "date_from": "2025-11-19", "date_to": "2025-12-26"}
+te0018 3/4 strict=True tps=38.97  {"parish": "Hanover", "status": "pending", "date_from": "2025-05-12", "date_to": null}
+te0019 2/4 strict=True tps=45.36  {"parish": "Clarendon", "status": "approved", "date_from": "2025-12-03", "date_to": "2025-12-23"}
+te0020 4/4 strict=True tps=46.07  {"parish": "Portland", "status": "any", "date_from": "2026-03-28", "date_to": null}
+te0021 4/4 strict=True tps=44.01  {"parish": "St. Mary", "status": "pending", "date_from": "2026-01-17", "date_to": null}
+te0022 4/4 strict=True tps=41.38  {"parish": "St. Andrew", "status": "rejected", "date_from": "2026-09-01", "date_to": "2026-09-30"}
+te0023 4/4 strict=True tps=46.1  {"parish": "Manchester", "status": "approved", "date_from": "2026-04-01", "date_to": "2026-07-31"}
+te0024 2/4 strict=True tps=45.9  {"parish": "Clarendon", "status": "pending", "date_from": "2025-09-01", "date_to": "2025-12-31"}
+te0025 3/4 strict=True tps=44.31  {"parish": "St. Thomas", "status": "rejected", "date_from": "2027-01-06", "date_to": null}
+te0026 3/4 strict=True tps=44.74  {"parish": "Manchester", "status": "any", "date_from": "2026-04-03", "date_to": "2026-04-14"}
+te0027 2/4 strict=True tps=42.04  {"parish": "Hanover", "status": "approved", "date_from": "2027-03-06", "date_to": "2027-03-13"}
+te0028 3/4 strict=True tps=40.48  {"parish": "St. Thomas", "status": "any", "date_from": "2025-09-09", "date_to": null}
+te0029 3/4 strict=True tps=42.88  {"parish": "Hanover", "status": "rejected", "date_from": "2027-04-08", "date_to": "2027-04-21"}
+te0030 4/4 strict=True tps=42.69  {"parish": "St. Ann", "status": "any", "date_from": "2026-12-01", "date_to": "2026-12-31"}
+te0031 2/4 strict=True tps=41.44  {"parish": "St. Ann", "status": "any", "date_from": "2026-01-01", "date_to": "2026-01-31"}
+
+SUMMARY model=qwen3-0.6b-filterjson-pilot-q8_0.asmbin json=1 split=test n=32: fields 99/128 (77.3%), all-4 12/32, strict JSON 32/32
